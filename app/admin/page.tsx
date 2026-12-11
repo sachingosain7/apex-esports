@@ -5726,7 +5726,19 @@ function SlotSquadShiftTab({
 // Tab 3 — Payments, Revenue & Lobby Audit Hub (Lobby-Wise Approvals & Ledger)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function PaymentsTab({ showToast }: { showToast: (m: string, t: "success" | "error") => void }) {
+function PaymentsTab({
+  showToast,
+  focusLobbyId = null,
+  onClearFocusLobby,
+  onPaymentsUpdated,
+  refreshSignal = 0,
+}: {
+  showToast: (m: string, t: "success" | "error") => void;
+  focusLobbyId?: string | null;
+  onClearFocusLobby?: () => void;
+  onPaymentsUpdated?: () => void;
+  refreshSignal?: number;
+}) {
   const [events, setEvents] = useState<EventAdmin[]>([]);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [registrations, setRegistrations] = useState<{
@@ -5752,6 +5764,7 @@ function PaymentsTab({ showToast }: { showToast: (m: string, t: "success" | "err
   }[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [silentSyncing, setSilentSyncing] = useState(false);
   const [viewMode, setViewMode] = useState<"lobbies" | "queue">("lobbies");
   const [statusFilter, setStatusFilter] = useState<string | null>("pending_verification");
   const [lobbyFilter, setLobbyFilter] = useState<"all" | "active" | "needs_approval" | "completed">("all");
@@ -5830,8 +5843,13 @@ function PaymentsTab({ showToast }: { showToast: (m: string, t: "success" | "err
   };
 
   // Master Data Loader: Lobbies + Registrations + Payments + Shift Logs
-  const loadMasterData = useCallback(async () => {
-    setLoading(true);
+  // Uses `silent = true` for Realtime / background updates so the page NEVER flickers or refreshes!
+  const loadMasterData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    } else {
+      setSilentSyncing(true);
+    }
     try {
       // 1. Fetch Events / Lobbies
       const { data: evData } = await supabase
@@ -5924,14 +5942,16 @@ function PaymentsTab({ showToast }: { showToast: (m: string, t: "success" | "err
       console.warn("Failed to load master payment and lobby data:", err);
     } finally {
       setLoading(false);
+      setSilentSyncing(false);
     }
   }, []);
 
   useEffect(() => {
-    loadMasterData();
-    const interval = setInterval(loadMasterData, 4000);
+    loadMasterData(false);
+    // Gentle silent background sync every 25s (never shows spinner or disrupts scroll)
+    const interval = setInterval(() => loadMasterData(true), 25000);
 
-    const onStorage = () => { loadMasterData(); };
+    const onStorage = () => { loadMasterData(true); };
     window.addEventListener("storage", onStorage);
 
     const channel = supabase
@@ -5939,17 +5959,14 @@ function PaymentsTab({ showToast }: { showToast: (m: string, t: "success" | "err
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "payments" },
-        (payload: { new?: { utr?: string; status?: string } }) => {
-          loadMasterData();
-          if (payload.new?.status === "pending_verification") {
-            showToast(`🔔 New payment pending approval: UTR ${payload.new.utr}!`, "success");
-          }
+        () => {
+          loadMasterData(true);
         }
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "registrations" },
-        () => { loadMasterData(); }
+        () => { loadMasterData(true); }
       )
       .subscribe();
 
@@ -5958,7 +5975,27 @@ function PaymentsTab({ showToast }: { showToast: (m: string, t: "success" | "err
       window.removeEventListener("storage", onStorage);
       supabase.removeChannel(channel);
     };
-  }, [loadMasterData, showToast]);
+  }, [loadMasterData]);
+
+  useEffect(() => {
+    if (refreshSignal > 0) {
+      loadMasterData(true);
+    }
+  }, [refreshSignal, loadMasterData]);
+
+  // Auto-expand and scroll to target lobby when jumped from top-bar Notification Bell
+  useEffect(() => {
+    if (!focusLobbyId || loading) return;
+    setViewMode("lobbies");
+    setLobbyFilter("all");
+    setExpandedLobbies((prev) => ({ ...prev, [focusLobbyId]: true }));
+    setLobbyActiveSubTab((prev) => ({ ...prev, [focusLobbyId]: "pending" }));
+    setTimeout(() => {
+      const el = document.getElementById(`lobby-card-${focusLobbyId}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    onClearFocusLobby?.();
+  }, [focusLobbyId, loading, onClearFocusLobby]);
 
   // Approve / Reject verification handler
   const handleVerify = async (utr: string, action: "approve" | "reject", targetEventId?: string) => {
@@ -6035,7 +6072,8 @@ function PaymentsTab({ showToast }: { showToast: (m: string, t: "success" | "err
           : "✕ Payment rejected & slot released back to pool.",
         "success"
       );
-      await loadMasterData();
+      await loadMasterData(true);
+      onPaymentsUpdated?.();
     } catch (err: unknown) {
       showToast((err as Error).message || "Action failed", "error");
     } finally {
@@ -6076,7 +6114,8 @@ function PaymentsTab({ showToast }: { showToast: (m: string, t: "success" | "err
       }
 
       showToast(`Approved ${pendingToApprove.length} pending payments!`, "success");
-      await loadMasterData();
+      await loadMasterData(true);
+      onPaymentsUpdated?.();
     } catch (err: unknown) {
       showToast((err as Error).message || "Bulk approval failed", "error");
     } finally {
@@ -6786,15 +6825,16 @@ function PaymentsTab({ showToast }: { showToast: (m: string, t: "success" | "err
           <button
             type="button"
             onClick={() => {
-              loadMasterData();
-              showToast("Master ledger refreshed from database!", "success");
+              loadMasterData(true);
+              onPaymentsUpdated?.();
+              showToast("Master ledger synced silently!", "success");
             }}
-            disabled={loading}
+            disabled={loading || silentSyncing}
             className="px-3 py-2 rounded-xl text-xs font-black bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 shadow-2xs transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
-            title="Refresh payments and registrations in real-time"
+            title="Sync payments and registrations without refreshing the page"
           >
-            <span className={loading ? "animate-spin" : ""}>🔄</span>
-            <span>Refresh</span>
+            <span className={loading || silentSyncing ? "animate-spin" : ""}>🔄</span>
+            <span>{silentSyncing ? "Syncing…" : "Sync"}</span>
           </button>
         </div>
       </div>
@@ -7630,6 +7670,22 @@ export default function AdminPage() {
   const [commsEventId, setCommsEventId] = useState<string | null>(null);
   const [commsDefaultSubTab, setCommsDefaultSubTab] = useState<"general" | "private" | "voice">("general");
   const [incomingCallAlert, setIncomingCallAlert] = useState<(VoiceCallRequest & { event_title?: string }) | null>(null);
+  const [paymentNotifs, setPaymentNotifs] = useState<
+    {
+      utr: string;
+      teamName: string;
+      whatsapp: string;
+      amountPaise: number;
+      eventId: string | null;
+      eventTitle: string;
+      createdAt: string;
+      isNew?: boolean;
+    }[]
+  >([]);
+  const [notifBellOpen, setNotifBellOpen] = useState(false);
+  const [paymentFocusLobbyId, setPaymentFocusLobbyId] = useState<string | null>(null);
+  const [paymentRefreshSignal, setPaymentRefreshSignal] = useState(0);
+  const notifDropdownRef = useRef<HTMLDivElement>(null);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -7657,6 +7713,106 @@ export default function AdminPage() {
     setToast({ message, type });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  // Load pending payment notifications mapped to exact Lobby / Group names
+  const loadPendingPaymentNotifications = useCallback(async () => {
+    try {
+      const [{ data: pendingPays }, { data: regRows }, { data: evRows }] = await Promise.all([
+        supabase
+          .from("payments")
+          .select("utr, order_id, amount_paise, status, created_at")
+          .eq("status", "pending_verification")
+          .order("created_at", { ascending: false })
+          .limit(30),
+        supabase
+          .from("registrations")
+          .select("order_id, event_id, team_name, whatsapp")
+          .order("created_at", { ascending: false })
+          .limit(120),
+        supabase
+          .from("events")
+          .select("id, title"),
+      ]);
+
+      const evTitleMap = new Map<string, string>(
+        (evRows || []).map((e: { id: string; title: string }) => [e.id, e.title])
+      );
+
+      const itemsMap = new Map<
+        string,
+        {
+          utr: string;
+          teamName: string;
+          whatsapp: string;
+          amountPaise: number;
+          eventId: string | null;
+          eventTitle: string;
+          createdAt: string;
+          isNew?: boolean;
+        }
+      >();
+
+      (pendingPays || []).forEach((p: { utr: string; order_id: string; amount_paise: number; created_at: string }) => {
+        const matchedReg = (regRows || []).find((r: { order_id: string }) => r.order_id === p.order_id) as
+          | { event_id?: string; team_name?: string; whatsapp?: string }
+          | undefined;
+        const evId = matchedReg?.event_id || null;
+        const evTitle = (evId && evTitleMap.get(evId)) || "Match Lobby";
+
+        itemsMap.set(p.utr, {
+          utr: p.utr,
+          teamName: matchedReg?.team_name || "Squad",
+          whatsapp: (matchedReg?.whatsapp || "").replace("+91", ""),
+          amountPaise: p.amount_paise || 3000,
+          eventId: evId,
+          eventTitle: evTitle,
+          createdAt: p.created_at || new Date().toISOString(),
+        });
+      });
+
+      // Merge any local pending submissions if DB query returned partial
+      try {
+        const localSubsStr = localStorage.getItem("apex_all_submissions");
+        if (localSubsStr) {
+          const localSubs = JSON.parse(localSubsStr);
+          if (Array.isArray(localSubs)) {
+            localSubs.forEach((ls: {
+              utr?: string;
+              pay_status?: string;
+              team_name?: string;
+              teamName?: string;
+              whatsapp?: string;
+              amount_paise?: number;
+              event_ids?: string[];
+              event_titles?: string[];
+              created_at?: string;
+            }) => {
+              if (!ls.utr) return;
+              const st = localStorage.getItem(`apex_payment_status_${ls.utr}`) || ls.pay_status;
+              if (st === "pending_verification" && !itemsMap.has(ls.utr)) {
+                const evId = ls.event_ids?.[0] || null;
+                itemsMap.set(ls.utr, {
+                  utr: ls.utr,
+                  teamName: ls.team_name || ls.teamName || "Squad",
+                  whatsapp: (ls.whatsapp || "").replace("+91", ""),
+                  amountPaise: ls.amount_paise || 3000,
+                  eventId: evId,
+                  eventTitle: ls.event_titles?.[0] || (evId && evTitleMap.get(evId)) || "Match Lobby",
+                  createdAt: ls.created_at || new Date().toISOString(),
+                });
+              }
+            });
+          }
+        }
+      } catch {}
+
+      const sorted = Array.from(itemsMap.values()).sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      setPaymentNotifs(sorted);
+      setMetrics((prev) => ({ ...prev, pendingPayments: sorted.length }));
+    } catch {}
   }, []);
 
   useEffect(() => {
@@ -7746,6 +7902,84 @@ export default function AdminPage() {
     };
   }, [userRoles.length]);
 
+  // Global Real-Time Payment Alert Listener + Top Notification Bell Sync (works across all Admin tabs!)
+  useEffect(() => {
+    if (userRoles.length === 0) return;
+
+    loadPendingPaymentNotifications();
+
+    const payAlertCh = supabase
+      .channel("admin-payment-alerts")
+      .on("broadcast", { event: "new_payment_submitted" }, ({ payload }) => {
+        const data = payload as {
+          utr?: string;
+          amount_paise?: number;
+          team_name?: string;
+          whatsapp?: string;
+          event_ids?: string[];
+          event_titles?: string[];
+          created_at?: string;
+        };
+        if (!data?.utr) return;
+
+        const groupName = data.event_titles?.[0] || "Match Lobby";
+        const newItem = {
+          utr: data.utr,
+          teamName: data.team_name || "Squad",
+          whatsapp: data.whatsapp || "",
+          amountPaise: data.amount_paise || 3000,
+          eventId: data.event_ids?.[0] || null,
+          eventTitle: groupName,
+          createdAt: data.created_at || new Date().toISOString(),
+          isNew: true,
+        };
+
+        setPaymentNotifs((prev) => {
+          const without = prev.filter((x) => x.utr !== newItem.utr);
+          const next = [newItem, ...without];
+          setMetrics((m) => ({ ...m, pendingPayments: next.length }));
+          return next;
+        });
+
+        setPaymentRefreshSignal((s) => s + 1);
+        playAlertTone("join");
+        showToast(
+          `🔔 New ₹${Math.round((data.amount_paise || 3000) / 100)} payment from ${newItem.teamName} in "${groupName}"! Tap 🔔 top-right to approve.`,
+          "success"
+        );
+      })
+      .subscribe();
+
+    const dbPayCh = supabase
+      .channel("admin-global-payments-watch")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "payments" },
+        (payload: { eventType?: string; new?: { utr?: string; status?: string } }) => {
+          if (payload.eventType === "INSERT" && payload.new?.status === "pending_verification") {
+            playAlertTone("join");
+            showToast(`🔔 New payment pending approval (UTR: ${payload.new.utr}) — check 🔔 top-right!`, "success");
+          }
+          loadPendingPaymentNotifications();
+          setPaymentRefreshSignal((s) => s + 1);
+        }
+      )
+      .subscribe();
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (notifDropdownRef.current && !notifDropdownRef.current.contains(e.target as Node)) {
+        setNotifBellOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      supabase.removeChannel(payAlertCh);
+      supabase.removeChannel(dbPayCh);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [userRoles.length, loadPendingPaymentNotifications, showToast]);
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center">
@@ -7792,7 +8026,16 @@ export default function AdminPage() {
           />
         );
       case "slots": return <SlotSquadShiftTab showToast={showToast} />;
-      case "payments": return <PaymentsTab showToast={showToast} />;
+      case "payments":
+        return (
+          <PaymentsTab
+            showToast={showToast}
+            focusLobbyId={paymentFocusLobbyId}
+            onClearFocusLobby={() => setPaymentFocusLobbyId(null)}
+            onPaymentsUpdated={loadPendingPaymentNotifications}
+            refreshSignal={paymentRefreshSignal}
+          />
+        );
       case "points": return <PointsTableTab showToast={showToast} />;
       case "comms":
         return (
@@ -7956,8 +8199,158 @@ export default function AdminPage() {
             </div>
           </div>
 
-          {/* Quick Action Links */}
+          {/* Quick Action Links + App-Style Payment Notification Bell */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* ── Top-Right App-Style Notification Bell Icon (🔔) ── */}
+            <div className="relative" ref={notifDropdownRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOpen = !notifBellOpen;
+                  setNotifBellOpen(nextOpen);
+                  if (nextOpen) loadPendingPaymentNotifications();
+                }}
+                className={`relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                  paymentNotifs.length > 0
+                    ? "bg-amber-400/20 border-amber-400/60 text-amber-300 hover:bg-amber-400/30"
+                    : "bg-white/10 border-white/20 text-slate-200 hover:bg-white/20"
+                }`}
+                aria-label="Payment Approval Notifications"
+                title="Pending Payment Notifications by Lobby/Group"
+              >
+                <span className="text-base sm:text-lg">🔔</span>
+                {paymentNotifs.length > 0 && (
+                  <>
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-md border-2 border-[#0A1128]">
+                      {paymentNotifs.length}
+                    </span>
+                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-400 animate-ping opacity-60 pointer-events-none" />
+                  </>
+                )}
+              </button>
+
+              {/* ── Dropdown Notification Panel ── */}
+              {notifBellOpen && (
+                <div className="fixed sm:absolute right-2 sm:right-0 top-14 sm:top-12 w-[calc(100vw-16px)] sm:w-[390px] bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
+                  <div className="bg-[#0A1128] text-white px-4 py-3 flex items-center justify-between border-b border-white/10">
+                    <div className="flex items-center gap-2">
+                      <span>🔔</span>
+                      <div>
+                        <p className="text-xs font-black tracking-tight">Payment Notifications</p>
+                        <p className="text-[10px] text-slate-300">
+                          {paymentNotifs.length > 0
+                            ? `${paymentNotifs.length} group approval${paymentNotifs.length > 1 ? "s" : ""} waiting`
+                            : "All lobby payments verified"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => loadPendingPaymentNotifications()}
+                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-200 cursor-pointer"
+                        title="Sync notifications"
+                      >
+                        🔄 Sync
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNotifBellOpen(false)}
+                        className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-slate-300 flex items-center justify-center cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="max-h-[62vh] overflow-y-auto divide-y divide-slate-100">
+                    {paymentNotifs.length === 0 ? (
+                      <div className="p-8 text-center space-y-1.5">
+                        <span className="text-3xl block">✅</span>
+                        <p className="text-xs font-black text-slate-800">All Caught Up!</p>
+                        <p className="text-[11px] text-slate-500">
+                          When a captain submits a new UPI payment, the exact lobby &amp; team will appear here automatically.
+                        </p>
+                      </div>
+                    ) : (
+                      paymentNotifs.map((n) => (
+                        <div
+                          key={n.utr}
+                          className={`p-3.5 hover:bg-slate-50 transition-colors space-y-2 ${
+                            n.isNew ? "bg-amber-50/60" : "bg-white"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 space-y-1">
+                              {/* Group / Lobby Badge */}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-900 border border-indigo-200 text-[10px] font-black">
+                                  🎮 Group: {n.eventTitle}
+                                </span>
+                                {n.isNew && (
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[9px] font-black uppercase">
+                                    NEW
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs font-black text-slate-900 truncate">
+                                {n.teamName} ·{" "}
+                                <span className="text-emerald-700 font-mono">
+                                  ₹{Math.round(n.amountPaise / 100)}
+                                </span>
+                              </p>
+                              <p className="text-[10px] font-mono text-slate-500">
+                                UTR: {n.utr} {n.whatsapp ? `· +91 ${n.whatsapp}` : ""}
+                              </p>
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                              {new Date(n.createdAt).toLocaleTimeString("en-IN", {
+                                hour: "numeric",
+                                minute: "2-digit",
+                                hour12: true,
+                                timeZone: "Asia/Kolkata",
+                              })}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotifBellOpen(false);
+                                setActiveTab("payments");
+                                if (n.eventId) {
+                                  setPaymentFocusLobbyId(n.eventId);
+                                }
+                              }}
+                              className="flex-1 py-2 px-3 rounded-xl text-[11px] font-black bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 transition-colors cursor-pointer shadow-2xs"
+                            >
+                              Approve in &quot;{n.eventTitle}&quot; →
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {paymentNotifs.length > 0 && (
+                    <div className="bg-slate-50 border-t border-slate-200 p-2.5 text-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotifBellOpen(false);
+                          setActiveTab("payments");
+                        }}
+                        className="text-xs font-black text-indigo-700 hover:text-indigo-900 cursor-pointer"
+                      >
+                        Open Full Payments &amp; UTR Dashboard →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <a
               href="/"
               className="rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-bold text-white px-3 py-1.5 transition-colors hidden sm:inline-flex items-center gap-1.5"

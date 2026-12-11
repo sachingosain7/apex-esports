@@ -1019,9 +1019,35 @@ function PhaseBPaying({ order, events, teamName, whatsapp, onSubmitted, onBack }
         localStorage.removeItem(`apex_draft_utr_${order.order_id}`);
       } catch {}
 
-      // 8. Broadcast storage event so open Admin windows receive instant real-time notification
+      // 8. Broadcast storage event & Supabase Realtime notification so Admin receives instant top-bar alert
       try {
         window.dispatchEvent(new Event("storage"));
+      } catch {}
+
+      try {
+        const payAlertCh = supabase.channel("admin-payment-alerts");
+        payAlertCh.subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            payAlertCh
+              .send({
+                type: "broadcast",
+                event: "new_payment_submitted",
+                payload: {
+                  utr,
+                  amount_paise: order.total_paise,
+                  team_name: teamName,
+                  whatsapp: cleanPhone.replace("+91", ""),
+                  order_id: order.order_id,
+                  event_ids: events.map((e) => e.id),
+                  event_titles: events.map((e) => e.title),
+                  created_at: new Date().toISOString(),
+                },
+              })
+              .finally(() => {
+                setTimeout(() => payAlertCh.unsubscribe(), 1000);
+              });
+          }
+        });
       } catch {}
 
       onSubmitted(utr);
