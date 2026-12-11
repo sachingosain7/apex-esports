@@ -12,6 +12,8 @@ import {
   extractMatchCredentials,
 } from "@/lib/matchIdp";
 import { PointsTableTab } from "@/components/PointsTableTab";
+import { AdminCommsTab } from "@/components/AdminCommsTab";
+import { VoiceCallRequest, playAlertTone } from "@/lib/lobbyComms";
 import { resolveGeminiKey, ACTIVE_GEMINI_API_KEY } from "@/lib/gemini";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -19,7 +21,7 @@ import { resolveGeminiKey, ACTIVE_GEMINI_API_KEY } from "@/lib/gemini";
 // ─────────────────────────────────────────────────────────────────────────────
 
 type UserRole = "owner" | "admin" | "moderator" | "finance";
-type AdminTab = "generator" | "lobbies" | "slots" | "payments" | "points" | "roles";
+type AdminTab = "generator" | "lobbies" | "slots" | "payments" | "points" | "comms" | "roles";
 
 type EventAdmin = {
   id: string;
@@ -101,6 +103,7 @@ const TABS: { id: AdminTab; label: string; icon: string; roles: UserRole[] }[] =
   { id: "slots", label: "Slot & Squad Shift", icon: "🔄", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "payments", label: "Payments & UTR", icon: "💳", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "points", label: "Points Table & Results", icon: "📊", roles: ["owner", "admin", "moderator", "finance"] },
+  { id: "comms", label: "Match Chat & Voice", icon: "🎙️", roles: ["owner", "admin", "moderator"] },
   { id: "roles", label: "Role & Ownership", icon: "👑", roles: ["owner"] },
 ];
 
@@ -3545,9 +3548,11 @@ function LobbyIdpEditor({
 function LiveLobbiesTab({
   showToast,
   onOpenPointsTab,
+  onOpenCommsTab,
 }: {
   showToast: (m: string, t: "success" | "error") => void;
   onOpenPointsTab?: () => void;
+  onOpenCommsTab?: (eventId: string) => void;
 }) {
   const [events, setEvents] = useState<EventAdmin[]>([]);
   const [loading, setLoading] = useState(true);
@@ -4284,6 +4289,17 @@ function LiveLobbiesTab({
                     >
                       <span>📢</span> Broadcast
                     </button>
+
+                    {/* Match Chat & Discord Voice Room shortcut */}
+                    {onOpenCommsTab && (
+                      <button
+                        onClick={() => onOpenCommsTab(event.id)}
+                        className="px-3 py-1.5 rounded-xl text-xs font-black bg-indigo-50 border border-indigo-300 text-indigo-900 hover:bg-indigo-100 transition-colors flex items-center gap-1.5 cursor-pointer"
+                        title="Open match-only Chat, Photos & Discord Voice Room for this lobby"
+                      >
+                        <span>🎙️</span> Chat &amp; Voice
+                      </button>
+                    )}
 
                     {/* Top 4 & Final Points Table shortcut */}
                     {onOpenPointsTab && (
@@ -7583,6 +7599,9 @@ export default function AdminPage() {
   const [userRoles, setUserRoles] = useState<UserRole[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<AdminTab>("generator");
+  const [commsEventId, setCommsEventId] = useState<string | null>(null);
+  const [commsDefaultSubTab, setCommsDefaultSubTab] = useState<"general" | "private" | "voice">("general");
+  const [incomingCallAlert, setIncomingCallAlert] = useState<(VoiceCallRequest & { event_title?: string }) | null>(null);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -7677,6 +7696,24 @@ export default function AdminPage() {
     return () => { if (toastTimer.current) clearTimeout(toastTimer.current); };
   }, [router]);
 
+  // Global Incoming Voice Call Request Listener across all Admin tabs
+  useEffect(() => {
+    if (userRoles.length === 0) return;
+    const alertCh = supabase.channel("admin-voice-alerts");
+    alertCh
+      .on("broadcast", { event: "incoming_call_request" }, ({ payload }) => {
+        const req = payload as VoiceCallRequest & { event_title?: string };
+        if (!req || req.status !== "pending") return;
+        playAlertTone("call_ring");
+        setIncomingCallAlert(req);
+      })
+      .subscribe();
+
+    return () => {
+      alertCh.unsubscribe();
+    };
+  }, [userRoles.length]);
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center">
@@ -7710,10 +7747,29 @@ export default function AdminPage() {
   const renderTab = () => {
     switch (activeTab) {
       case "generator": return <BulkGeneratorTab showToast={showToast} />;
-      case "lobbies": return <LiveLobbiesTab showToast={showToast} onOpenPointsTab={() => setActiveTab("points")} />;
+      case "lobbies":
+        return (
+          <LiveLobbiesTab
+            showToast={showToast}
+            onOpenPointsTab={() => setActiveTab("points")}
+            onOpenCommsTab={(eventId) => {
+              setCommsEventId(eventId);
+              setCommsDefaultSubTab("general");
+              setActiveTab("comms");
+            }}
+          />
+        );
       case "slots": return <SlotSquadShiftTab showToast={showToast} />;
       case "payments": return <PaymentsTab showToast={showToast} />;
       case "points": return <PointsTableTab showToast={showToast} />;
+      case "comms":
+        return (
+          <AdminCommsTab
+            showToast={showToast}
+            initialEventId={commsEventId}
+            initialSubTab={commsDefaultSubTab}
+          />
+        );
       case "roles": return <RoleManagerTab showToast={showToast} />;
     }
   };
@@ -7915,6 +7971,54 @@ export default function AdminPage() {
 
         {/* Dashboard Workspace */}
         <main className="flex-1 px-3 sm:px-8 py-4 sm:py-8 max-w-7xl w-full mx-auto space-y-5 sm:space-y-6">
+          {/* ── Global Incoming Voice Call Permission Banner ── */}
+          {incomingCallAlert && (
+            <div className="rounded-2xl border-2 border-indigo-500 bg-[#0A1128] text-white p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xl">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-11 h-11 rounded-2xl bg-[#FFB800] text-slate-950 flex items-center justify-center text-xl font-black animate-bounce shrink-0">
+                  📞
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-black uppercase">
+                      Trying to Voice Call You
+                    </span>
+                    <span className="text-xs font-black text-white">
+                      {incomingCallAlert.team_name}
+                      {incomingCallAlert.slot_number ? ` (Slot #${incomingCallAlert.slot_number})` : ""}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 mt-0.5 truncate">
+                    {incomingCallAlert.event_title ? `${incomingCallAlert.event_title} • ` : ""}
+                    Reason: &quot;{incomingCallAlert.reason}&quot;
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCommsEventId(incomingCallAlert.event_id);
+                    setCommsDefaultSubTab("voice");
+                    setActiveTab("comms");
+                    setIncomingCallAlert(null);
+                  }}
+                  className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer shadow-sm"
+                >
+                  🎙️ Open Permission &amp; Answer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncomingCallAlert(null)}
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* ── Real-time Notification Alert Banner for Pending Payments ── */}
           {metrics.pendingPayments > 0 && (
             <div

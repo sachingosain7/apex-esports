@@ -21,10 +21,10 @@ const securityHeaders = [
     key: "X-XSS-Protection",
     value: "1; mode=block",
   },
-  // 5. Hardware Permissions Policy: restricts camera, microphone, and geolocation access
+  // 5. Hardware Permissions Policy: allow microphone on own origin for Match Voice Chat & Calls
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=()",
+    value: "camera=(), microphone=(self), geolocation=()",
   },
 ];
 

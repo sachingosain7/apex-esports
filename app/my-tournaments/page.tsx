@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { MatchIDPSection } from "@/components/MatchIDPSection";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
+import { LobbyCommsHub } from "@/components/LobbyCommsHub";
 import Link from "next/link";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -70,6 +71,7 @@ function SkeletonCard() {
 
 function RegistrationCard({ reg, onRefresh }: { reg: Registration; onRefresh?: () => void }) {
   const [showPoster, setShowPoster] = useState(false);
+  const [commsOpen, setCommsOpen] = useState<false | "general" | "private" | "voice">(false);
   const isConfirmed = reg.status.toLowerCase() === "confirmed" || reg.status.toLowerCase() === "approved";
 
   return (
@@ -165,6 +167,62 @@ function RegistrationCard({ reg, onRefresh }: { reg: Registration; onRefresh?: (
         whatsapp={reg.whatsapp}
       />
 
+      {/* ── Match-Exclusive Chat, Photo Proof & Discord Voice Lounge ── */}
+      {isConfirmed ? (
+        <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-[#0A1128] via-[#0F1D38] to-indigo-950 p-4 text-white space-y-3 shadow-md">
+          <div className="flex items-start justify-between gap-2 flex-wrap">
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="px-2 py-0.5 rounded bg-[#FFB800] text-slate-950 text-[10px] font-black uppercase tracking-wider">
+                  Exclusive Slot Holder Access
+                </span>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              </div>
+              <h4 className="text-sm sm:text-base font-black text-white mt-1">
+                Match Lobby Chat, Gallery Proof &amp; Voice Room
+              </h4>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                Someone sitting in your slot or need urgent host help? Send a screenshot, DM Host privately, or join the Discord-style Voice Lounge!
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => setCommsOpen("general")}
+              className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-black text-white flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+            >
+              <span>🌐</span>
+              <span>Lobby General Chat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCommsOpen("private")}
+              className="py-2.5 px-3 rounded-xl bg-indigo-500/30 hover:bg-indigo-500/45 border border-indigo-400/40 text-xs font-black text-indigo-100 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+            >
+              <span>🔒</span>
+              <span>Private DM with Host</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCommsOpen("voice")}
+              className="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-black text-slate-950 flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
+            >
+              <span>🎙️</span>
+              <span>Voice Room &amp; Call</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 flex items-center gap-2.5 text-xs text-slate-600">
+          <span className="text-base">🔒</span>
+          <span>
+            <strong>Match Lobby Chat &amp; Voice Room:</strong> Unlocks automatically once your slot payment is confirmed for this lobby.
+          </span>
+        </div>
+      )}
+
       {/* ── Slot Shift & Support Bar ── */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 px-1 border-t border-slate-100 text-xs">
         <span className="text-[11px] text-slate-500 font-medium">
@@ -182,6 +240,21 @@ function RegistrationCard({ reg, onRefresh }: { reg: Registration; onRefresh?: (
           <span>Request Slot Shift with Host</span>
         </a>
       </div>
+
+      {/* ── Match-Exclusive Comms Drawer/Modal ── */}
+      {commsOpen && isConfirmed && (
+        <LobbyCommsHub
+          eventId={reg.event_id}
+          eventTitle={reg.event_title}
+          mode="player"
+          registrationId={reg.registration_id}
+          teamName={reg.team_name}
+          slotNumber={reg.slot_number}
+          isConfirmed={isConfirmed}
+          defaultTab={commsOpen}
+          onClose={() => setCommsOpen(false)}
+        />
+      )}
 
       {/* ── Official Slot List Poster Lightbox Modal ── */}
       {showPoster && reg.slot_list_image_url && (
