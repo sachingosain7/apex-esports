@@ -8199,8 +8199,17 @@ export default function AdminPage() {
             </div>
           </div>
 
-          {/* Quick Action Links + App-Style Payment Notification Bell */}
+          {/* Quick Action Links + App-Style Payment Notification Bell + 1-Tap Discord Hub */}
           <div className="flex items-center gap-2 sm:gap-3">
+            <a
+              href="/comms"
+              className="rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-xs font-black text-white px-2.5 sm:px-3 py-1.5 sm:py-2 transition-colors inline-flex items-center gap-1.5 shadow-xs"
+              title="Open full-screen Discord Server Console for all matches"
+            >
+              <span>💬</span>
+              <span className="hidden xs:inline">Discord</span>
+            </a>
+
             {/* ── Top-Right App-Style Notification Bell Icon (🔔) ── */}
             <div className="relative" ref={notifDropdownRef}>
               <button

@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { extractLobbyLabel } from "@/lib/matchIdp";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
+import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import {
   getLatest3AmIstCutoffMs,
   getNext3AmIstMs,
@@ -1303,6 +1304,9 @@ export default function Home() {
 
           {/* Right Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {/* App-Style Player Slot & Match Notification Bell */}
+            <PlayerNotificationBell isAdmin={isAdmin} />
+
             {/* Quick Room ID pill on mobile */}
             <a
               href="/my-tournaments"
@@ -1313,16 +1317,26 @@ export default function Home() {
               <span className="hidden xs:inline">Room ID</span>
             </a>
 
-            {/* Quick Admin pill */}
+            {/* Direct 1-Tap Host Discord & Admin Pills (for Admins Only) */}
             {isAdmin && (
-              <a
-                href="/admin"
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 border border-amber-500/40 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-bold text-amber-300 hover:bg-amber-500/30 transition-all shrink-0"
-                title="Open Admin Dashboard"
-              >
-                <span>⚡</span>
-                <span className="hidden xs:inline">Admin</span>
-              </a>
+              <>
+                <a
+                  href="/comms"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-black text-white transition-all shrink-0 shadow-xs"
+                  title="Direct Match Discord (Chat & Voice) without opening Admin dashboard"
+                >
+                  <span>💬</span>
+                  <span className="hidden xs:inline">Discord</span>
+                </a>
+                <a
+                  href="/admin"
+                  className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 border border-amber-500/40 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-bold text-amber-300 hover:bg-amber-500/30 transition-all shrink-0"
+                  title="Open Admin Dashboard"
+                >
+                  <span>⚡</span>
+                  <span className="hidden xs:inline">Admin</span>
+                </a>
+              </>
             )}
 
             {/* Desktop user profile & sign out */}
@@ -1473,6 +1487,16 @@ export default function Home() {
                     <span className="text-base">🏆</span>
                     <span>Major Leagues</span>
                   </a>
+                  {isAdmin && (
+                    <a
+                      href="/comms"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#5865F2]/25 border border-[#5865F2]/50 text-white font-black transition-colors"
+                    >
+                      <span className="text-base">💬</span>
+                      <span>Direct Match Discord (Host)</span>
+                    </a>
+                  )}
                   <a
                     href="/my-tournaments"
                     onClick={() => setMobileMenuOpen(false)}

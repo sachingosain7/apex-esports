@@ -6,6 +6,7 @@ import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { MatchIDPSection } from "@/components/MatchIDPSection";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
 import { LobbyCommsHub } from "@/components/LobbyCommsHub";
+import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import Link from "next/link";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -167,50 +168,59 @@ function RegistrationCard({ reg, onRefresh }: { reg: Registration; onRefresh?: (
         whatsapp={reg.whatsapp}
       />
 
-      {/* ── Match-Exclusive Chat, Photo Proof & Discord Voice Lounge ── */}
+      {/* ── Discord-Style Match Server Card (Verified Slot Holders Only) ── */}
       {isConfirmed ? (
-        <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-[#0A1128] via-[#0F1D38] to-indigo-950 p-4 text-white space-y-3 shadow-md">
-          <div className="flex items-start justify-between gap-2 flex-wrap">
+        <div className="rounded-2xl border border-[#5865F2]/40 bg-[#1E1F22] p-4 text-white space-y-3 shadow-md">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded bg-[#FFB800] text-slate-950 text-[10px] font-black uppercase tracking-wider">
-                  Exclusive Slot Holder Access
+                <span className="px-2 py-0.5 rounded bg-[#5865F2] text-white text-[10px] font-black uppercase tracking-wider">
+                  Discord Match Server
                 </span>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                {reg.slot_number && (
+                  <span className="px-2 py-0.5 rounded bg-[#FFB800] text-slate-950 text-[10px] font-black font-mono">
+                    Slot #{reg.slot_number}
+                  </span>
+                )}
               </div>
               <h4 className="text-sm sm:text-base font-black text-white mt-1">
-                Match Lobby Chat, Gallery Proof &amp; Voice Room
+                Match Chat, Private Host DM &amp; Open Voice Lounge
               </h4>
               <p className="text-[11px] text-slate-300 leading-relaxed">
-                Someone sitting in your slot or need urgent host help? Send a screenshot, DM Host privately, or join the Discord-style Voice Lounge!
+                #general-chat · 🔒 Private Host DM (Gallery Photos) · 🔊 Open Discord Voice by Slot #
               </p>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => setCommsOpen("general")}
-              className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-black text-white flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
             >
-              <span>🌐</span>
-              <span>Lobby General Chat</span>
+              <span>💬</span>
+              <span>Open Match Discord</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => setCommsOpen("general")}
+              className="py-2 px-2 rounded-lg bg-[#2B2D31] hover:bg-[#35373C] text-[11px] font-black text-slate-200 cursor-pointer truncate"
+            >
+              # General Chat
             </button>
             <button
               type="button"
               onClick={() => setCommsOpen("private")}
-              className="py-2.5 px-3 rounded-xl bg-indigo-500/30 hover:bg-indigo-500/45 border border-indigo-400/40 text-xs font-black text-indigo-100 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              className="py-2 px-2 rounded-lg bg-[#2B2D31] hover:bg-[#35373C] text-[11px] font-black text-indigo-200 cursor-pointer truncate"
             >
-              <span>🔒</span>
-              <span>Private DM with Host</span>
+              🔒 Host DM
             </button>
             <button
               type="button"
               onClick={() => setCommsOpen("voice")}
-              className="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-black text-slate-950 flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm"
+              className="py-2 px-2 rounded-lg bg-[#23A55A] hover:bg-[#1e8e4c] text-[11px] font-black text-white cursor-pointer truncate"
             >
-              <span>🎙️</span>
-              <span>Voice Room &amp; Call</span>
+              🔊 Join Voice
             </button>
           </div>
         </div>
@@ -641,7 +651,8 @@ export default function MyTournamentsPage() {
             <span>{ORG_NAME}</span>
           </Link>
 
-          <nav className="flex items-center gap-3 sm:gap-4 text-xs sm:text-sm font-semibold">
+          <nav className="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm font-semibold">
+            <PlayerNotificationBell />
             <button
               type="button"
               onClick={() => setPointsModalOpen(true)}

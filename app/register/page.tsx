@@ -13,6 +13,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { extractLobbyLabel } from "@/lib/matchIdp";
 import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
+import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 
 // ─────────────────────────────────────────────
 // Types
@@ -2131,8 +2132,10 @@ function RegisterContent() {
             <span className="text-[#FFB800]">◆</span>
             <span>{ORG_NAME}</span>
           </Link>
-          <Link
-            href="/"
+          <div className="flex items-center gap-2.5">
+            <PlayerNotificationBell />
+            <Link
+              href="/"
             onClick={() => {
               if (order?.order_id && phase === "paying") {
                 supabase.from("registrations").update({ status: "cancelled" }).eq("order_id", order.order_id).then(() => {});
@@ -2144,6 +2147,7 @@ function RegisterContent() {
           >
             ← Back to tournaments
           </Link>
+          </div>
         </div>
       </header>
 

@@ -236,6 +236,12 @@ export function AdminCommsTab({
             eventTitle={activeEvent.title}
             mode="admin"
             verifiedSquads={verifiedSquads}
+            servers={events.map((ev) => ({
+              id: ev.id,
+              title: ev.title,
+              status: ev.status,
+            }))}
+            onSelectServer={(id) => setSelectedEventId(id)}
             embedded={true}
             defaultTab={initialSubTab}
           />
