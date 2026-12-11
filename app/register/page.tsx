@@ -12,6 +12,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { extractLobbyLabel } from "@/lib/matchIdp";
+import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 
 // ─────────────────────────────────────────────
 // Types
@@ -29,6 +30,7 @@ type EvSummary = {
   status: string;
   whatsapp_group_link?: string | null;
   is_published?: boolean;
+  archived_at?: string | null;
 };
 
 type OrderResult = {
@@ -84,6 +86,7 @@ function effectiveFee(ev: EvSummary): number {
 }
 
 function isEventBookable(ev: EvSummary): boolean {
+  if (ev.archived_at || isCompletedLobbyRemovedAfter3Am(ev)) return false;
   const isStarted = new Date(ev.starts_at).getTime() <= Date.now();
   return (
     ev.status === "open" &&

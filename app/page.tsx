@@ -5,6 +5,12 @@ import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { extractLobbyLabel } from "@/lib/matchIdp";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
+import {
+  getLatest3AmIstCutoffMs,
+  getNext3AmIstMs,
+  isCompletedLobbyRemovedAfter3Am,
+  syncAndRemoveCompletedLobbiesAfter3Am,
+} from "@/lib/lobbyLifecycle";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -46,6 +52,7 @@ type EventRow = {
     fourth?: number;
   } | null;
   slot_list_image_url?: string | null;
+  archived_at?: string | null;
 };
 
 type PublicReg = {
@@ -1037,27 +1044,42 @@ export default function Home() {
   // ── Forward declaration for loadRegs ──
   const loadRegsRef = useRef<() => Promise<void>>(async () => {});
 
-  // ── Load events ──
+  // ── Load events (with automatic 3:00 AM IST completed-lobby removal) ──
   const loadEvents = useCallback(async () => {
-    try {
-      await supabase.rpc("auto_update_lobby_statuses");
-    } catch {
-      // ignore
-    }
     const { data, error } = await supabase
       .from("events")
       .select("*")
       .order("starts_at", { ascending: true });
-    if (error) setErr(error.message);
-    else {
-      setErr(null);
-      const published = ((data as EventRow[]) || []).filter(
-        (e) => e.is_published !== false && (e.status === "open" || e.status === "live")
-      );
-      eventsRef.current = published;
-      setEvents(published);
-      loadRegsRef.current();
+
+    if (error) {
+      setErr(error.message);
+      return;
     }
+
+    const allRows = (data as EventRow[]) || [];
+    const nowMs = Date.now();
+    await syncAndRemoveCompletedLobbiesAfter3Am(allRows, nowMs);
+
+    const cutoff3Am = getLatest3AmIstCutoffMs(nowMs);
+    setErr(null);
+    const published = allRows.filter((e) => {
+      if (e.is_published === false || e.archived_at) return false;
+      if (isCompletedLobbyRemovedAfter3Am(e, nowMs)) return false;
+
+      // Also auto-remove live lobbies whose Match 3 concluded (>80m after start) once 3 AM IST passes
+      const startMs = e.starts_at ? new Date(e.starts_at).getTime() : 0;
+      const concludedBefore3Am =
+        e.status === "live" &&
+        startMs > 0 &&
+        nowMs >= startMs + 80 * 60 * 1000 &&
+        startMs < cutoff3Am;
+      if (concludedBefore3Am) return false;
+
+      return e.status === "open" || e.status === "live";
+    });
+    eventsRef.current = published;
+    setEvents(published);
+    loadRegsRef.current();
   }, []);
 
   // ── Load public registrations (Supabase RPC + Direct table + localStorage Fallback) ──
@@ -1160,6 +1182,15 @@ export default function Home() {
       supabase.removeChannel(ch);
     };
   }, [loadEvents, loadRegs]);
+
+  // Schedule automatic refresh right after 3:00 AM IST so completed lobbies disappear live
+  useEffect(() => {
+    const msUntil3Am = Math.max(5000, getNext3AmIstMs() - Date.now() + 2000);
+    const timer = setTimeout(() => {
+      loadEvents();
+    }, Math.min(msUntil3Am, 2147483647));
+    return () => clearTimeout(timer);
+  }, [loadEvents]);
 
   // ── Derived data ──
   const filtered = (events ?? []).filter((e) => {

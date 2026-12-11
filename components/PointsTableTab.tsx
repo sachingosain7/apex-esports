@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { resolveGeminiKey } from "@/lib/gemini";
+import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 
 export function getBgmiPlacePoints(rank: number): number {
   switch (rank) {
@@ -116,19 +117,20 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
       setLoadingEvents(true);
       const { data, error } = await supabase
         .from("events")
-        .select("id, title, starts_at, prize_pool_paise")
+        .select("id, title, starts_at, prize_pool_paise, status")
         .order("starts_at", { ascending: false })
         .limit(30);
 
       if (!error && data) {
-        setEvents(data);
-        if (data.length > 0) {
+        const activeList = data.filter((e) => !isCompletedLobbyRemovedAfter3Am(e));
+        setEvents(activeList);
+        if (activeList.length > 0) {
           try {
             const savedEventId = localStorage.getItem("apex_points_selected_event_id");
-            const match = data.find((e) => e.id === savedEventId);
-            setSelectedEventId(match ? match.id : data[0].id);
+            const match = activeList.find((e) => e.id === savedEventId);
+            setSelectedEventId(match ? match.id : activeList[0].id);
           } catch {
-            setSelectedEventId(data[0].id);
+            setSelectedEventId(activeList[0].id);
           }
         }
       }

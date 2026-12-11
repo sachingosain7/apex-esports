@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { VerifiedSquadSummary } from "@/lib/lobbyComms";
 import { LobbyCommsHub } from "@/components/LobbyCommsHub";
+import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 
 type CommsEventOption = {
   id: string;
@@ -57,7 +58,9 @@ export function AdminCommsTab({
         return;
       }
 
-      const list = (data || []) as CommsEventOption[];
+      const list = ((data || []) as CommsEventOption[]).filter(
+        (e) => !isCompletedLobbyRemovedAfter3Am(e)
+      );
       // Sort live & open lobbies to the top
       const sorted = [...list].sort((a, b) => {
         const rank = (s: string) => (s === "live" ? 0 : s === "open" ? 1 : 2);

@@ -14,6 +14,11 @@ import {
 import { PointsTableTab } from "@/components/PointsTableTab";
 import { AdminCommsTab } from "@/components/AdminCommsTab";
 import { VoiceCallRequest, playAlertTone } from "@/lib/lobbyComms";
+import {
+  getNext3AmIstMs,
+  isCompletedLobbyRemovedAfter3Am,
+  syncAndRemoveCompletedLobbiesAfter3Am,
+} from "@/lib/lobbyLifecycle";
 import { resolveGeminiKey, ACTIVE_GEMINI_API_KEY } from "@/lib/gemini";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -54,6 +59,7 @@ type EventAdmin = {
   is_slot_list_published?: boolean | null;
   custom_slot_assignments?: Record<string, number> | null;
   slot_list_image_url?: string | null;
+  archived_at?: string | null;
 };
 
 type PaymentRow = {
@@ -3568,6 +3574,7 @@ function LiveLobbiesTab({
   const [resettingId, setResettingId] = useState<string | null>(null);
   const [cleaningEmptyDrafts, setCleaningEmptyDrafts] = useState(false);
   const [cleaningExpired, setCleaningExpired] = useState(false);
+  const [autoRemoved3AmCount, setAutoRemoved3AmCount] = useState(0);
 
   // Real-time registration statistics per event (NO dummy data)
   const [regStats, setRegStats] = useState<Record<string, { confirmed: number; pending: number; total: number }>>({});
@@ -3579,12 +3586,6 @@ function LiveLobbiesTab({
   const loadEvents = useCallback(async () => {
     setLoading(true);
     try {
-      try {
-        await supabase.rpc("auto_update_lobby_statuses");
-      } catch {
-        // ignore
-      }
-
       // 1. Fetch events
       const { data: eventData, error: eventError } = await supabase
         .from("events")
@@ -3597,7 +3598,14 @@ function LiveLobbiesTab({
         return;
       }
 
-      const rows = (eventData || []) as EventAdmin[];
+      const rawRows = (eventData || []) as EventAdmin[];
+      const nowMs = Date.now();
+      await syncAndRemoveCompletedLobbiesAfter3Am(rawRows, nowMs);
+
+      // Automatically remove ONLY completed lobbies from cycles before 3:00 AM IST
+      const activeRows = rawRows.filter((e) => !isCompletedLobbyRemovedAfter3Am(e, nowMs));
+      setAutoRemoved3AmCount(Math.max(0, rawRows.length - activeRows.length));
+      const rows = activeRows;
       setEvents(rows);
 
       // 2. Fetch real registration counts directly from registrations table
@@ -3682,7 +3690,15 @@ function LiveLobbiesTab({
         loadEvents();
       })
       .subscribe();
+
+    // Auto-trigger cleanup right after 3:00 AM IST if admin keeps tab open overnight
+    const msUntil3Am = Math.max(5000, getNext3AmIstMs() - Date.now() + 2000);
+    const cleanupTimer = setTimeout(() => {
+      loadEvents();
+    }, Math.min(msUntil3Am, 2147483647));
+
     return () => {
+      clearTimeout(cleanupTimer);
       supabase.removeChannel(channel);
     };
   }, [loadEvents]);
@@ -4180,6 +4196,17 @@ function LiveLobbiesTab({
           <span>⚡</span>
           <span>{cleaningExpired ? "Releasing…" : "Release Expired Holds"}</span>
         </button>
+
+        {/* Daily 3:00 AM IST Auto-Clean Badge */}
+        <span
+          className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+          title="Completed lobbies from each day are automatically removed after 3:00 AM IST (open/live/uncompleted lobbies stay active)"
+        >
+          <span>🕒</span>
+          <span>
+            3AM Auto-Clean{autoRemoved3AmCount > 0 ? ` (${autoRemoved3AmCount} archived)` : " Active"}
+          </span>
+        </span>
 
         <input
           value={search}
@@ -4715,9 +4742,10 @@ function SlotSquadShiftTab({
         .select("*")
         .order("starts_at", { ascending: true });
       if (!error && data) {
-        const evs = data as EventAdmin[];
+        const allEvs = data as EventAdmin[];
+        const evs = allEvs.filter((e) => !isCompletedLobbyRemovedAfter3Am(e));
         setEvents(evs);
-        if (evs.length > 0 && !selectedEventId) {
+        if (evs.length > 0 && (!selectedEventId || !evs.some((e) => e.id === selectedEventId))) {
           setSelectedEventId(evs[0].id);
         }
       }
@@ -7652,12 +7680,16 @@ export default function AdminPage() {
       }
 
       // Fetch quick metrics
-      const { data: evs } = await supabase.from("events").select("filled_slots, entry_fee_paise, status");
+      const { data: evs } = await supabase
+        .from("events")
+        .select("id, filled_slots, entry_fee_paise, status, starts_at");
       const { data: pays } = await supabase.from("payments").select("amount_paise, status");
 
       if (evs) {
-        const active = evs.filter((e) => e.status === "open").length;
-        const squads = evs.reduce((sum, e) => sum + (e.filled_slots || 0), 0);
+        await syncAndRemoveCompletedLobbiesAfter3Am(evs);
+        const visibleEvs = evs.filter((e) => !isCompletedLobbyRemovedAfter3Am(e));
+        const active = visibleEvs.filter((e) => e.status === "open").length;
+        const squads = visibleEvs.reduce((sum, e) => sum + (e.filled_slots || 0), 0);
         const revenue = (pays || [])
           .filter((p) => p.status === "approved" || p.status === "pending_verification")
           .reduce((sum, p) => sum + (p.amount_paise || 0), 0);

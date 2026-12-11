@@ -1531,7 +1531,9 @@ $$;
 
 GRANT EXECUTE ON FUNCTION admin_toggle_event_publish(uuid, boolean) TO authenticated, anon;
 
--- 17. AUTO UPDATE LOBBY STATUSES
+-- 17. AUTO UPDATE LOBBY STATUSES & 3:00 AM IST COMPLETED CLEANUP
+ALTER TABLE public.events ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+
 DROP FUNCTION IF EXISTS public.auto_update_lobby_statuses();
 CREATE OR REPLACE FUNCTION auto_update_lobby_statuses()
 RETURNS void
@@ -1539,6 +1541,8 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_cutoff_3am_ist timestamptz;
 BEGIN
   PERFORM cleanup_expired_registrations();
 
@@ -1546,12 +1550,27 @@ BEGIN
   SET status = 'live'
   WHERE status = 'open'
     AND starts_at <= now()
-    AND is_published = true;
+    AND is_published = true
+    AND archived_at IS NULL;
 
   UPDATE events
   SET status = 'completed'
   WHERE status = 'live'
-    AND starts_at <= (now() - interval '80 minutes');
+    AND starts_at <= (now() - interval '80 minutes')
+    AND archived_at IS NULL;
+
+  v_cutoff_3am_ist := (
+    date_trunc('day', (now() AT TIME ZONE 'Asia/Kolkata') - interval '3 hours')
+    + interval '3 hours'
+  ) AT TIME ZONE 'Asia/Kolkata';
+
+  UPDATE events
+  SET
+    archived_at = COALESCE(archived_at, now()),
+    is_published = false
+  WHERE status = 'completed'
+    AND archived_at IS NULL
+    AND starts_at < v_cutoff_3am_ist;
 END;
 $$;
 
