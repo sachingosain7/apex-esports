@@ -1533,6 +1533,7 @@ GRANT EXECUTE ON FUNCTION admin_toggle_event_publish(uuid, boolean) TO authentic
 
 -- 17. AUTO UPDATE LOBBY STATUSES & 3:00 AM IST COMPLETED CLEANUP
 ALTER TABLE public.events ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+ALTER TABLE public.events ADD COLUMN IF NOT EXISTS poster_url text;
 
 DROP FUNCTION IF EXISTS public.auto_update_lobby_statuses();
 CREATE OR REPLACE FUNCTION auto_update_lobby_statuses()

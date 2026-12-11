@@ -6,6 +6,7 @@ import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { extractLobbyLabel } from "@/lib/matchIdp";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
+import { fetchPosterFallbackMap } from "@/lib/eventPosters";
 import {
   getLatest3AmIstCutoffMs,
   getNext3AmIstMs,
@@ -53,6 +54,7 @@ type EventRow = {
     fourth?: number;
   } | null;
   slot_list_image_url?: string | null;
+  poster_url?: string | null;
   archived_at?: string | null;
 };
 
@@ -658,6 +660,7 @@ function EventCard({
   onToggle,
   onViewPrize,
   onViewPointsImage,
+  onViewPoster,
   regs,
   clientNow,
 }: {
@@ -666,6 +669,7 @@ function EventCard({
   onToggle: () => void;
   onViewPrize: (e: EventRow) => void;
   onViewPointsImage?: (url: string) => void;
+  onViewPoster?: (poster: { url: string; title: string }) => void;
   regs: PublicReg[];
   clientNow: number;
 }) {
@@ -700,6 +704,26 @@ function EventCard({
           : "border-slate-200/90 hover:border-slate-300 hover:shadow-lg shadow-sm"
       }`}
     >
+      {/* ── Event Poster Banner (Top of Card above Match Info) ── */}
+      {e.poster_url && (
+        <button
+          type="button"
+          onClick={() => onViewPoster?.({ url: e.poster_url!, title: e.title })}
+          className="-mx-3.5 -mt-3.5 sm:-mx-5 sm:-mt-5 mb-0.5 relative aspect-[16/9] w-[calc(100%+1.75rem)] sm:w-[calc(100%+2.5rem)] overflow-hidden bg-slate-950 group cursor-pointer block text-left"
+          title="Tap to view full poster"
+        >
+          <img
+            src={e.poster_url}
+            alt={`${e.title} Official Poster`}
+            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/15 pointer-events-none" />
+          <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold backdrop-blur-xs border border-white/15">
+            🔍 Full Poster
+          </span>
+        </button>
+      )}
+
       {/* ── Top Badge Row ── */}
       <div className="flex items-center justify-between gap-1.5 min-w-0 w-full">
         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
@@ -1013,6 +1037,7 @@ export default function Home() {
   const [utrModalOpen, setUtrModalOpen] = useState(false);
   const [pointsModalOpen, setPointsModalOpen] = useState(false);
   const [pointsImageModal, setPointsImageModal] = useState<string | null>(null);
+  const [posterLightbox, setPosterLightbox] = useState<{ url: string; title: string } | null>(null);
   const [clientNow, setClientNow] = useState<number>(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const checkoutRef = useRef<HTMLDivElement>(null);
@@ -1078,8 +1103,19 @@ export default function Home() {
 
       return e.status === "open" || e.status === "live";
     });
-    eventsRef.current = published;
-    setEvents(published);
+
+    let posterFallbackMap: Record<string, string> = {};
+    try {
+      posterFallbackMap = await fetchPosterFallbackMap(published.map((p) => p.id));
+    } catch {}
+
+    const withPosters = published.map((e) => ({
+      ...e,
+      poster_url: e.poster_url || posterFallbackMap[e.id] || null,
+    }));
+
+    eventsRef.current = withPosters;
+    setEvents(withPosters);
     loadRegsRef.current();
   }, []);
 
@@ -1174,6 +1210,9 @@ export default function Home() {
       .on("postgres_changes", { event: "*", schema: "public", table: "registrations" }, () => {
         loadEvents();
         loadRegs();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "points_tables" }, () => {
+        loadEvents();
       })
       .subscribe();
 
@@ -1720,6 +1759,7 @@ export default function Home() {
                       onToggle={() => toggle(e.id)}
                       onViewPrize={setPrizeModalEvent}
                       onViewPointsImage={setPointsImageModal}
+                      onViewPoster={setPosterLightbox}
                       regs={regs}
                       clientNow={clientNow}
                     />
@@ -1766,6 +1806,7 @@ export default function Home() {
                       onToggle={() => toggle(e.id)}
                       onViewPrize={setPrizeModalEvent}
                       onViewPointsImage={setPointsImageModal}
+                      onViewPoster={setPosterLightbox}
                       regs={regs}
                       clientNow={clientNow}
                     />
@@ -1988,6 +2029,41 @@ export default function Home() {
       {/* Points Table & Results Modal */}
       {pointsModalOpen && (
         <PublicPointsTableModal onClose={() => setPointsModalOpen(false)} />
+      )}
+
+      {/* Event / Tournament Official Poster Lightbox */}
+      {posterLightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-5 animate-in fade-in"
+          onClick={() => setPosterLightbox(null)}
+        >
+          <div
+            className="bg-white rounded-3xl p-4 sm:p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl"
+            onClick={(ev) => ev.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xl shrink-0">🖼️</span>
+                <h3 className="font-black text-slate-900 text-base sm:text-lg truncate">
+                  {posterLightbox.title} — Official Poster
+                </h3>
+              </div>
+              <button
+                onClick={() => setPosterLightbox(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:text-slate-900 font-bold flex items-center justify-center cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-950 p-1 flex items-center justify-center">
+              <img
+                src={posterLightbox.url}
+                alt={`${posterLightbox.title} Official Poster`}
+                className="w-full h-auto rounded-xl object-contain max-h-[75vh]"
+              />
+            </div>
+          </div>
+        </div>
       )}
 
       {/* High-Res Final Points Table Screenshot Lightbox */}

@@ -19,6 +19,13 @@ import {
   isCompletedLobbyRemovedAfter3Am,
   syncAndRemoveCompletedLobbiesAfter3Am,
 } from "@/lib/lobbyLifecycle";
+import {
+  fetchPosterFallbackMap,
+  loadCategoryDefaultPosters,
+  saveCategoryDefaultPoster,
+  savePosterForEvents,
+  uploadEventPosterImage,
+} from "@/lib/eventPosters";
 import { resolveGeminiKey, ACTIVE_GEMINI_API_KEY } from "@/lib/gemini";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -59,6 +66,7 @@ type EventAdmin = {
   is_slot_list_published?: boolean | null;
   custom_slot_assignments?: Record<string, number> | null;
   slot_list_image_url?: string | null;
+  poster_url?: string | null;
   archived_at?: string | null;
 };
 
@@ -1921,6 +1929,49 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
   const [creating, setCreating] = useState(false);
   const [createdIds, setCreatedIds] = useState<string[]>([]);
 
+  // Separate Event Poster State (Scrims vs Tournaments vs Leagues)
+  const [scrimPosterUrl, setScrimPosterUrl] = useState<string | null>(null);
+  const [tournamentPosterUrl, setTournamentPosterUrl] = useState<string | null>(null);
+  const [leaguePosterUrl, setLeaguePosterUrl] = useState<string | null>(null);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
+
+  useEffect(() => {
+    const defaults = loadCategoryDefaultPosters();
+    if (defaults.scrim) setScrimPosterUrl(defaults.scrim);
+    if (defaults.tournament) setTournamentPosterUrl(defaults.tournament);
+    if (defaults.league) setLeaguePosterUrl(defaults.league);
+  }, []);
+
+  const activeKindPosterUrl =
+    kind === "scrim"
+      ? scrimPosterUrl
+      : kind === "tournament"
+      ? tournamentPosterUrl
+      : leaguePosterUrl;
+
+  const setActiveKindPosterUrl = (url: string | null) => {
+    if (kind === "scrim") setScrimPosterUrl(url);
+    else if (kind === "tournament") setTournamentPosterUrl(url);
+    else setLeaguePosterUrl(url);
+    saveCategoryDefaultPoster(kind, url);
+  };
+
+  const handleUploadGeneratorPoster = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPoster(true);
+    try {
+      const url = await uploadEventPosterImage(file, kind);
+      setActiveKindPosterUrl(url);
+      showToast(`🖼️ ${kind.toUpperCase()} poster uploaded and ready to publish!`, "success");
+    } catch {
+      showToast("Could not upload poster image. Please try another file.", "error");
+    } finally {
+      setUploadingPoster(false);
+      e.target.value = "";
+    }
+  };
+
   // Load presets from localStorage on mount
   useEffect(() => {
     try {
@@ -2303,9 +2354,12 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
 
       if (!insertErr && inserted && inserted.length > 0) {
         const ids = inserted.map((row) => row.id);
+        if (activeKindPosterUrl) {
+          await savePosterForEvents(ids, activeKindPosterUrl);
+        }
         setCreatedIds(ids);
         showToast(
-          `Created ${ids.length} lobbies ${publishImmediately ? "and published live!" : "as unpublished drafts."}`,
+          `Created ${ids.length} ${kind}(s) ${publishImmediately ? "and published live!" : "as unpublished drafts."}`,
           "success"
         );
         return;
@@ -2336,6 +2390,9 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
 
       if (rpcErr) throw rpcErr;
       const ids = (rpcData as string[]) || [];
+      if (activeKindPosterUrl && ids.length > 0) {
+        await savePosterForEvents(ids, activeKindPosterUrl);
+      }
       setCreatedIds(ids);
       showToast(
         `Created ${ids.length} lobbies ${publishImmediately ? "and published live!" : "as unpublished drafts."}`,
@@ -3129,6 +3186,66 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
               </div>
             </div>
 
+            {/* Separate Event Poster Uploader (Scrims / Tournaments / Leagues) */}
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-black text-indigo-950 flex items-center gap-1.5">
+                    <span>🖼️</span>
+                    <span>
+                      {kind === "scrim"
+                        ? "Daily Scrims Lobbies Poster (Applies to all lobbies in batch)"
+                        : kind === "tournament"
+                        ? "Tournament Poster (Separate from Scrim Lobbies)"
+                        : "Major League Poster"}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-indigo-800/80 mt-0.5">
+                    Shown at the top of each lobby card on the Homepage above match info &amp; registration.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label className="px-3 py-1.5 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer shadow-xs flex items-center gap-1.5">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadGeneratorPoster}
+                      className="hidden"
+                    />
+                    <span>{uploadingPoster ? "⏳" : "📤"}</span>
+                    <span>{uploadingPoster ? "Uploading…" : activeKindPosterUrl ? "Change Poster" : "Upload Poster"}</span>
+                  </label>
+                  {activeKindPosterUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveKindPosterUrl(null)}
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {activeKindPosterUrl ? (
+                <div className="rounded-xl overflow-hidden border border-indigo-200 bg-slate-900 max-h-44 flex items-center justify-center relative">
+                  <img
+                    src={activeKindPosterUrl}
+                    alt={`${kind} poster preview`}
+                    className="w-full max-h-44 object-cover"
+                  />
+                  <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-black uppercase">
+                    ✓ {kind} Poster Attached
+                  </span>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-indigo-300 bg-white/80 py-4 px-3 text-center text-[11px] text-slate-500">
+                  Optional: Upload a custom banner/poster for these <strong>{kind}</strong> cards, or assign different posters individually in <strong>Live Lobbies &amp; IDP</strong>.
+                </div>
+              )}
+            </div>
+
             {/* Publish Immediately Toggle */}
             <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
               <div>
@@ -3576,6 +3693,19 @@ function LiveLobbiesTab({
   const [cleaningExpired, setCleaningExpired] = useState(false);
   const [autoRemoved3AmCount, setAutoRemoved3AmCount] = useState(0);
 
+  // Event Posters Manager (per-lobby + separate Scrims / Tournaments master posters)
+  const [posterMap, setPosterMap] = useState<Record<string, string>>({});
+  const [showPosterStudio, setShowPosterStudio] = useState(false);
+  const [scrimMasterPoster, setScrimMasterPoster] = useState<string | null>(null);
+  const [tourneyMasterPoster, setTourneyMasterPoster] = useState<string | null>(null);
+  const [uploadingPosterFor, setUploadingPosterFor] = useState<string | null>(null);
+
+  useEffect(() => {
+    const defs = loadCategoryDefaultPosters();
+    if (defs.scrim) setScrimMasterPoster(defs.scrim);
+    if (defs.tournament) setTourneyMasterPoster(defs.tournament);
+  }, []);
+
   // Real-time registration statistics per event (NO dummy data)
   const [regStats, setRegStats] = useState<Record<string, { confirmed: number; pending: number; total: number }>>({});
 
@@ -3607,6 +3737,16 @@ function LiveLobbiesTab({
       setAutoRemoved3AmCount(Math.max(0, rawRows.length - activeRows.length));
       const rows = activeRows;
       setEvents(rows);
+
+      // Merge event posters (events.poster_url + fallback table)
+      try {
+        const fbMap = await fetchPosterFallbackMap(rows.map((r) => r.id));
+        const mergedPosters: Record<string, string> = { ...fbMap };
+        rows.forEach((r) => {
+          if (r.poster_url) mergedPosters[r.id] = r.poster_url;
+        });
+        setPosterMap(mergedPosters);
+      } catch {}
 
       // 2. Fetch real registration counts directly from registrations table
       const { data: regRows } = await supabase
@@ -3718,6 +3858,73 @@ function LiveLobbiesTab({
       setConfirmDialog({ id, newStatus });
     } else {
       updateDraft(id, "status", newStatus);
+    }
+  };
+
+  // Upload Poster for a single Lobby / Tournament
+  const handleUploadSinglePoster = async (eventId: string, file: File) => {
+    setUploadingPosterFor(eventId);
+    try {
+      const url = await uploadEventPosterImage(file, `ev_${eventId.slice(0, 6)}`);
+      await savePosterForEvents([eventId], url);
+      setPosterMap((prev) => ({ ...prev, [eventId]: url }));
+      showToast("🖼️ Lobby poster uploaded! Live on Homepage card.", "success");
+    } catch {
+      showToast("Failed to upload poster.", "error");
+    } finally {
+      setUploadingPosterFor(null);
+    }
+  };
+
+  const handleRemoveSinglePoster = async (eventId: string) => {
+    setUploadingPosterFor(eventId);
+    try {
+      await savePosterForEvents([eventId], null);
+      setPosterMap((prev) => {
+        const next = { ...prev };
+        delete next[eventId];
+        return next;
+      });
+      showToast("Removed lobby poster.", "success");
+    } finally {
+      setUploadingPosterFor(null);
+    }
+  };
+
+  // Apply Master Poster to All Scrim Lobbies OR All Tournaments/Leagues
+  const handleApplyCategoryPoster = async (targetKind: "scrim" | "tournament", url: string | null) => {
+    if (!url) return showToast("Upload a poster first.", "error");
+    const targetIds = events
+      .filter((e) =>
+        targetKind === "scrim"
+          ? e.kind === "scrim"
+          : e.kind === "tournament" || e.kind === "league"
+      )
+      .map((e) => e.id);
+
+    if (targetIds.length === 0) {
+      return showToast(
+        targetKind === "scrim" ? "No open scrim lobbies found." : "No tournaments or leagues found.",
+        "error"
+      );
+    }
+
+    setUploadingPosterFor(`bulk_${targetKind}`);
+    try {
+      await savePosterForEvents(targetIds, url);
+      setPosterMap((prev) => {
+        const next = { ...prev };
+        targetIds.forEach((id) => {
+          next[id] = url;
+        });
+        return next;
+      });
+      showToast(
+        `🖼️ Applied poster to all ${targetIds.length} ${targetKind === "scrim" ? "Scrim Lobbies" : "Tournaments & Leagues"}!`,
+        "success"
+      );
+    } finally {
+      setUploadingPosterFor(null);
     }
   };
 
@@ -4147,6 +4354,127 @@ function LiveLobbiesTab({
         </div>
       )}
 
+      {/* ── Separate Scrims vs Tournaments Bulk Poster Manager ── */}
+      <div className="rounded-2xl border border-indigo-200 bg-white shadow-xs overflow-hidden">
+        <div className="px-4 py-3 bg-indigo-50/70 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-lg">🎨</span>
+            <div>
+              <p className="text-xs sm:text-sm font-black text-indigo-950">
+                Event Posters Studio (Scrim Lobbies vs Tournaments)
+              </p>
+              <p className="text-[11px] text-indigo-800/80">
+                Upload one poster for all Scrim Lobbies &amp; a separate poster for Tournaments, or set individual posters per lobby below.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowPosterStudio(!showPosterStudio)}
+            className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer shadow-2xs"
+          >
+            {showPosterStudio ? "▲ Hide Poster Studio" : "🖼️ Manage Scrim & Tournament Posters"}
+          </button>
+        </div>
+
+        {showPosterStudio && (
+          <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-indigo-100">
+            {/* Scrims Master Poster */}
+            <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-blue-950">🎮 All Scrims Lobbies Poster</span>
+                <label className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black cursor-pointer">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploadingPosterFor("master_scrim");
+                      try {
+                        const url = await uploadEventPosterImage(f, "scrim_master");
+                        setScrimMasterPoster(url);
+                        saveCategoryDefaultPoster("scrim", url);
+                        showToast("Scrims Master Poster ready!", "success");
+                      } finally {
+                        setUploadingPosterFor(null);
+                        e.target.value = "";
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  {uploadingPosterFor === "master_scrim" ? "⏳ Uploading…" : "📤 Upload"}
+                </label>
+              </div>
+              {scrimMasterPoster && (
+                <img
+                  src={scrimMasterPoster}
+                  alt="Scrims master poster"
+                  className="w-full h-32 object-cover rounded-xl border border-blue-200"
+                />
+              )}
+              <button
+                type="button"
+                disabled={!scrimMasterPoster || uploadingPosterFor === "bulk_scrim"}
+                onClick={() => handleApplyCategoryPoster("scrim", scrimMasterPoster)}
+                className="w-full py-2 rounded-xl text-xs font-black bg-[#0A1128] hover:bg-slate-800 disabled:opacity-40 text-white cursor-pointer"
+              >
+                {uploadingPosterFor === "bulk_scrim"
+                  ? "Applying…"
+                  : `⚡ Apply to All Scrim Lobbies (${events.filter((e) => e.kind === "scrim").length})`}
+              </button>
+            </div>
+
+            {/* Tournaments & Leagues Master Poster */}
+            <div className="rounded-2xl border border-purple-200 bg-purple-50/40 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-purple-950">🏆 Tournaments &amp; Leagues Poster</span>
+                <label className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-black cursor-pointer">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploadingPosterFor("master_tourney");
+                      try {
+                        const url = await uploadEventPosterImage(f, "tourney_master");
+                        setTourneyMasterPoster(url);
+                        saveCategoryDefaultPoster("tournament", url);
+                        saveCategoryDefaultPoster("league", url);
+                        showToast("Tournament Master Poster ready!", "success");
+                      } finally {
+                        setUploadingPosterFor(null);
+                        e.target.value = "";
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  {uploadingPosterFor === "master_tourney" ? "⏳ Uploading…" : "📤 Upload"}
+                </label>
+              </div>
+              {tourneyMasterPoster && (
+                <img
+                  src={tourneyMasterPoster}
+                  alt="Tournament master poster"
+                  className="w-full h-32 object-cover rounded-xl border border-purple-200"
+                />
+              )}
+              <button
+                type="button"
+                disabled={!tourneyMasterPoster || uploadingPosterFor === "bulk_tournament"}
+                onClick={() => handleApplyCategoryPoster("tournament", tourneyMasterPoster)}
+                className="w-full py-2 rounded-xl text-xs font-black bg-[#0A1128] hover:bg-slate-800 disabled:opacity-40 text-white cursor-pointer"
+              >
+                {uploadingPosterFor === "bulk_tournament"
+                  ? "Applying…"
+                  : `⚡ Apply to All Tournaments (${events.filter((e) => e.kind === "tournament" || e.kind === "league").length})`}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Filters & Search */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex gap-1.5 p-1 bg-slate-200/80 rounded-xl overflow-x-auto no-scrollbar">
@@ -4266,6 +4594,18 @@ function LiveLobbiesTab({
                     <p className="text-xs text-slate-500 font-medium mt-1">
                       {formatTimestamp(event.starts_at)} IST · Maps: {event.maps?.join(", ")}
                     </p>
+                    {(posterMap[event.id] || event.poster_url) && (
+                      <div className="mt-2 inline-flex items-center gap-2 rounded-xl border border-purple-200 bg-purple-50/60 p-1.5 pr-3">
+                        <img
+                          src={posterMap[event.id] || event.poster_url || ""}
+                          alt={`${event.title} poster`}
+                          className="w-16 h-10 object-cover rounded-lg border border-purple-200"
+                        />
+                        <span className="text-[11px] font-black text-purple-900">
+                          ✓ Homepage Poster Live
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Action Buttons */}
@@ -4284,6 +4624,41 @@ function LiveLobbiesTab({
                       <span>{isPublished ? "👁️‍🗨️" : "🚀"}</span>
                       <span>{isPublished ? "Unpublish (Draft)" : "Publish Live"}</span>
                     </button>
+
+                    {/* Individual Card Poster Upload / Change Button */}
+                    <label
+                      className="px-3 py-1.5 rounded-xl text-xs font-black bg-purple-50 border border-purple-300 text-purple-900 hover:bg-purple-100 transition-colors flex items-center gap-1.5 cursor-pointer"
+                      title="Upload or change poster shown above this card on Homepage"
+                    >
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleUploadSinglePoster(event.id, f);
+                          e.target.value = "";
+                        }}
+                        className="hidden"
+                      />
+                      <span>{uploadingPosterFor === event.id ? "⏳" : "🖼️"}</span>
+                      <span>
+                        {uploadingPosterFor === event.id
+                          ? "Uploading…"
+                          : posterMap[event.id] || event.poster_url
+                          ? "Change Poster"
+                          : "Add Poster"}
+                      </span>
+                    </label>
+                    {(posterMap[event.id] || event.poster_url) && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSinglePoster(event.id)}
+                        className="px-2 py-1.5 rounded-xl text-[11px] font-bold bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        title="Remove poster from this card"
+                      >
+                        ✕ Poster
+                      </button>
+                    )}
 
                     {/* Squads roster button with real registration counts */}
                     <button
