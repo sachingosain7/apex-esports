@@ -15,11 +15,11 @@ export const UPI_ID = "7678539690@yespop";
 /** Payee name that appears in UPI apps (matches organization, no personal name) */
 export const UPI_PAYEE_NAME = "Uprising Esports";
 
-/** Primary custom domain */
-export const SITE_DOMAIN = "uprisingesport.in";
+/** Primary live domain (free Vercel subdomain; swap to custom .in later) */
+export const SITE_DOMAIN = "uprisingesports.vercel.app";
 
 /** Full canonical base URL */
-export const SITE_URL = "https://uprisingesport.in";
+export const SITE_URL = "https://uprisingesports.vercel.app";
 
 /** Official support email */
 export const SUPPORT_EMAIL = "support@uprisingesport.in";

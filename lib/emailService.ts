@@ -33,7 +33,7 @@ export interface SendIdpEmailResult {
  * Generates high-impact, mobile-optimized HTML email for Room ID & Password
  */
 export function generateIdpHtmlEmail(data: IdpNotificationPayload): string {
-  const portalUrl = "https://apex-esports.vercel.app/my-tournaments";
+  const portalUrl = `${SITE_URL}/my-tournaments`;
 
   const matchesHtml = data.matches
     .map(
