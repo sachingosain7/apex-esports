@@ -62,7 +62,7 @@ GUIDELINES FOR YOUR ANSWERS:
         },
         {
           role: "model",
-          parts: [{ text: "Understood! I am ready to assist players with Apex Esports scrims, IDP schedule, slots 5-25, and payments." }],
+          parts: [{ text: "Understood! I am ready to assist players with Uprising Esports scrims, IDP schedule, slots 5-25, and payments." }],
         },
         ...conversationHistory,
         {

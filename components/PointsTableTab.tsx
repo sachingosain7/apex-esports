@@ -751,7 +751,7 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
 
   const handleCopyWhatsAppLeaderboard = () => {
     const selectedEv = events.find((e) => e.id === selectedEventId);
-    const title = selectedEv ? selectedEv.title : "Apex Esports Scrims";
+    const title = selectedEv ? selectedEv.title : "Uprising Esports Scrims";
 
     let text = `🏆 *[${ORG_NAME.toUpperCase()} — OFFICIAL STANDINGS]*\n`;
     text += `🎮 Lobby: *${title}*\n`;

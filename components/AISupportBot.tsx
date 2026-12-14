@@ -138,7 +138,7 @@ export function AISupportBot() {
       if (text.toLowerCase().includes("whatsapp") || replyText.toLowerCase().includes("whatsapp")) {
         links.push({
           label: "💬 Open WhatsApp Chat",
-          href: `https://wa.me/91${SUPPORT_WHATSAPP}?text=Hello%20Apex%20Support`,
+          href: `https://wa.me/91${SUPPORT_WHATSAPP}?text=Hello%20Uprising%20Support`,
         });
       }
 
@@ -160,7 +160,7 @@ export function AISupportBot() {
         links: [
           {
             label: "💬 WhatsApp Host (+91 " + SUPPORT_WHATSAPP + ")",
-            href: `https://wa.me/91${SUPPORT_WHATSAPP}?text=Hello%20Apex%20Support`,
+            href: `https://wa.me/91${SUPPORT_WHATSAPP}?text=Hello%20Uprising%20Support`,
           },
         ],
       };
@@ -343,7 +343,7 @@ export function AISupportBot() {
               </div>
               <div>
                 <h3 className="text-xs font-black text-white flex items-center gap-1.5">
-                  <span>Apex AI Assistant</span>
+                  <span>Uprising AI Assistant</span>
                   <span className="rounded-full bg-amber-400/20 px-1.5 py-0.2 text-[9px] font-bold text-amber-300 border border-amber-400/30">
                     24/7 Live
                   </span>

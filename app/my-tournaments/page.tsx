@@ -388,7 +388,7 @@ export default function MyTournamentsPage() {
                   return {
                     registration_id: r.id,
                     event_id: r.event_id,
-                    event_title: ev?.title || "Apex Scrims Lobby",
+                    event_title: ev?.title || "Uprising Scrims Lobby",
                     starts_at: ev?.starts_at || new Date().toISOString(),
                     idp_times: ev?.idp_times || null,
                     start_times: ev?.start_times || null,
@@ -459,7 +459,7 @@ export default function MyTournamentsPage() {
                 return {
                   registration_id: r.id,
                   event_id: r.event_id,
-                  event_title: ev?.title || "Apex Scrims Lobby",
+                  event_title: ev?.title || "Uprising Scrims Lobby",
                   starts_at: ev?.starts_at || new Date().toISOString(),
                   idp_times: ev?.idp_times || null,
                   start_times: ev?.start_times || null,
@@ -825,7 +825,7 @@ export default function MyTournamentsPage() {
             <div>
               <p>{lookupError}</p>
               <a
-                href={`https://wa.me/${SUPPORT_WHATSAPP}?text=Hi+Apex+Esports,+I+need+help+finding+my+slot.`}
+                href={`https://wa.me/${SUPPORT_WHATSAPP}?text=Hi+Uprising+Esports,+I+need+help+finding+my+slot.`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-emerald-700 font-bold underline mt-1 inline-block"

@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 1. Fetch Event details if eventId provided
-    let eventTitle = "Apex Scrims Tournament";
+    let eventTitle = "Uprising Scrims Tournament";
     let eventMode = "Squad";
     let groupLink = whatsappGroupLink || null;
     let resolvedMatches: IdpMatchInfo[] = [];

@@ -1,7 +1,7 @@
 {
-  "name": "Apex Esports",
-  "short_name": "Apex",
-  "description": "Daily BGMI scrims, tournaments & leagues with real cash prizes.",
+  "name": "Uprising Esports",
+  "short_name": "Uprising",
+  "description": "Built for the Underdogs — Daily BGMI scrims, tournaments & leagues with real cash prizes.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

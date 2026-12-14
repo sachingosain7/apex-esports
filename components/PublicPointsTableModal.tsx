@@ -160,7 +160,7 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
   const getShareableText = () => {
     if (overallStandings.length === 0) return "";
     const lines = [
-      `🏆 *${(selectedEvent?.title || "APEX TOURNAMENT").toUpperCase()} — OFFICIAL STANDINGS* 🏆`,
+      `🏆 *${(selectedEvent?.title || "UPRISING TOURNAMENT").toUpperCase()} — OFFICIAL STANDINGS* 🏆`,
       `📅 *Date:* ${selectedEvent?.starts_at ? new Date(selectedEvent.starts_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "Today"}`,
       `💰 *Prize Pool:* ₹${Math.round((selectedEvent?.prize_pool_paise || 0) / 100)}`,
       `━━━━━━━━━━━━━━━━━━━━━━━━`,

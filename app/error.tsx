@@ -12,7 +12,7 @@ export default function ErrorBoundary({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("[Apex Error]", error);
+    console.error("[Uprising Error]", error);
   }, [error]);
 
   return (

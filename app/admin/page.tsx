@@ -1111,7 +1111,7 @@ function TeamsRosterModal({
       `2. Unauthorized slot entry = instant kick & disqualification.`,
       `3. Be inside the room at least 5 minutes before start.`,
       `━━━━━━━━━━━━━━━━━━━━━━━━`,
-      `⚡ Powered by Apex Esports`
+      `⚡ Powered by Uprising Esports`
     );
 
     const fullText = lines.join("\n");
@@ -1755,7 +1755,7 @@ const DEFAULT_PRESETS: GeneratorPreset[] = [
     mode: "Squad",
     selectedMaps: ["Erangel", "Miramar", "Rondo"],
     useManual: true,
-    manualTitles: "APX 1-3PM | L1\nAPX 3-5PM | L2\nAPX 5-7PM | L3\nAPX 7-9PM | L4\nAPX 9-11PM | L5",
+    manualTitles: "UPR 1-3PM | L1\nUPR 3-5PM | L2\nUPR 5-7PM | L3\nUPR 7-9PM | L4\nUPR 9-11PM | L5",
     prefix: "L",
     count: 5,
     firstTime: "13:00",
@@ -1783,7 +1783,7 @@ const DEFAULT_PRESETS: GeneratorPreset[] = [
     selectedMaps: ["Erangel", "Miramar", "Sanhok"],
     useManual: false,
     manualTitles: "",
-    prefix: "APX 7-9PM L",
+    prefix: "UPR 7-9PM L",
     count: 3,
     firstTime: "19:30",
     intervalVal: 40,
@@ -1810,7 +1810,7 @@ const DEFAULT_PRESETS: GeneratorPreset[] = [
     selectedMaps: ["Erangel", "Miramar", "Rondo"],
     useManual: false,
     manualTitles: "",
-    prefix: "APX 9-11PM L",
+    prefix: "UPR 9-11PM L",
     count: 3,
     firstTime: "21:30",
     intervalVal: 40,
@@ -1837,7 +1837,7 @@ const DEFAULT_PRESETS: GeneratorPreset[] = [
     selectedMaps: ["Erangel", "Miramar"],
     useManual: false,
     manualTitles: "",
-    prefix: "APX Night L",
+    prefix: "UPR Night L",
     count: 2,
     firstTime: "23:30",
     intervalVal: 40,
@@ -1864,7 +1864,7 @@ const DEFAULT_PRESETS: GeneratorPreset[] = [
     selectedMaps: ["Erangel", "Miramar", "Rondo", "Sanhok"],
     useManual: false,
     manualTitles: "",
-    prefix: "APX Pro Cup Stage ",
+    prefix: "UPR Pro Cup Stage ",
     count: 4,
     firstTime: "18:00",
     intervalVal: 60,
@@ -1908,7 +1908,7 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
   const [selectedMaps, setSelectedMaps] = useState<string[]>(["Erangel", "Miramar", "Rondo"]);
   const [prefix, setPrefix] = useState("L");
   const [count, setCount] = useState(5);
-  const [manualTitles, setManualTitles] = useState("APX 1-3PM | L1\nAPX 3-5PM | L2\nAPX 5-7PM | L3\nAPX 7-9PM | L4\nAPX 9-11PM | L5");
+  const [manualTitles, setManualTitles] = useState("UPR 1-3PM | L1\nUPR 3-5PM | L2\nUPR 5-7PM | L3\nUPR 7-9PM | L4\nUPR 9-11PM | L5");
   const [useManual, setUseManual] = useState(true);
   const [startDate, setStartDate] = useState("2026-11-11");
   const [firstTime, setFirstTime] = useState("13:00");
@@ -3559,7 +3559,7 @@ function LobbyIdpEditor({
                 <input
                   value={effectiveM1Pass}
                   onChange={(e) => handleMatchChange(1, "password", e.target.value)}
-                  placeholder="e.g. apex77"
+                  placeholder="e.g. upr77"
                   className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-600 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-mono tracking-wider outline-none"
                 />
               </div>
@@ -3594,7 +3594,7 @@ function LobbyIdpEditor({
                 <input
                   value={effectiveM2Pass}
                   onChange={(e) => handleMatchChange(2, "password", e.target.value)}
-                  placeholder="e.g. apex77"
+                  placeholder="e.g. upr77"
                   className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-600 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-mono tracking-wider outline-none"
                 />
               </div>
@@ -3629,7 +3629,7 @@ function LobbyIdpEditor({
                 <input
                   value={effectiveM3Pass}
                   onChange={(e) => handleMatchChange(3, "password", e.target.value)}
-                  placeholder="e.g. apex77"
+                  placeholder="e.g. upr77"
                   className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-600 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-mono tracking-wider outline-none"
                 />
               </div>
@@ -3657,7 +3657,7 @@ function LobbyIdpEditor({
                 rows={3}
                 value={draft.room_password}
                 onChange={(e) => onUpdateDraft("room_password", e.target.value)}
-                placeholder={"M1: apex77\nM2: apex77\nM3: apex77"}
+                placeholder={"M1: upr77\nM2: upr77\nM3: upr77"}
                 className="w-full bg-white border border-slate-300 focus:border-blue-600 rounded-lg px-3 py-2 text-xs text-slate-900 font-mono tracking-wider outline-none transition-colors"
               />
             </div>
@@ -4779,7 +4779,7 @@ function LiveLobbiesTab({
                         <input
                           value={draft.title}
                           onChange={(e) => updateDraft(event.id, "title", e.target.value)}
-                          placeholder="e.g. Apex 1-3 PM L1"
+                          placeholder="e.g. Uprising 1-3 PM L1"
                           className="w-full bg-white border border-slate-300 focus:border-amber-500 rounded-lg px-3 py-2 text-sm text-slate-900 font-bold outline-none"
                         />
                       </div>
@@ -5255,7 +5255,7 @@ function SlotSquadShiftTab({
       `2. Unauthorized slot entry = instant kick & disqualification.`,
       `3. Be inside the room at least 5 minutes before start.`,
       `━━━━━━━━━━━━━━━━━━━━━━━━`,
-      `⚡ Powered by Apex Esports`
+      `⚡ Powered by Uprising Esports`
     );
 
     const fullText = lines.join("\n");
@@ -7929,7 +7929,7 @@ function RoleManagerTab({ showToast }: { showToast: (m: string, t: "success" | "
           <div>
             <h3 className="font-black text-slate-900 text-base">Transfer Platform Ownership</h3>
             <p className="text-xs text-slate-500">
-              Transfer primary ownership of Apex Esports to another account. You will become an Admin.
+              Transfer primary ownership of Uprising Esports to another account. You will become an Admin.
             </p>
           </div>
         </div>
@@ -8569,7 +8569,7 @@ export default function AdminPage() {
                 {TABS.find((t) => t.id === activeTab)?.label}
               </h1>
               <p className="text-[11px] text-slate-400 hidden sm:block">
-                Apex Esports Production &amp; Tournament Command Center
+                Uprising Esports Production &amp; Tournament Command Center
               </p>
             </div>
           </div>

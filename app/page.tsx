@@ -480,7 +480,7 @@ function TeamRoster({
     lines.push(
       `━━━━━━━━━━━━━━━━━━━━━━━━`,
       `⚠️ Strict Rule: Join only on your designated slot!`,
-      `⚡ Powered by Apex Esports`
+      `⚡ Powered by Uprising Esports`
     );
     navigator.clipboard.writeText(lines.join("\n")).then(() => {
       setCopiedList(true);
@@ -1587,7 +1587,7 @@ export default function Home() {
 
             {/* Drawer Footer */}
             <div className="pt-4 border-t border-white/10 text-[11px] text-slate-400 space-y-1">
-              <p className="font-semibold text-slate-300">Apex Esports India</p>
+              <p className="font-semibold text-slate-300">Uprising Esports India</p>
               <p>Official 3-Match BGMI Tournaments &amp; Instant UPI Payouts.</p>
             </div>
           </div>

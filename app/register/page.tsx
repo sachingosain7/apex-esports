@@ -103,7 +103,7 @@ function buildUpiUri(total_paise: number): string {
     `&pn=${encodeURIComponent(UPI_PAYEE_NAME)}` +
     `&am=${(total_paise / 100).toFixed(2)}` +
     `&cu=INR` +
-    `&tn=${encodeURIComponent("Apex Esports Registration")}`
+    `&tn=${encodeURIComponent("Uprising Esports Registration")}`
   );
 }
 
@@ -1150,7 +1150,7 @@ function PhaseBPaying({ order, events, teamName, whatsapp, onSubmitted, onBack }
         <div className="rounded-2xl bg-white p-3 border-2 border-slate-900/10 shadow-inner inline-flex items-center justify-center">
           <img
             src="/payment-qr.png"
-            alt="Apex Esports Payment QR Code"
+            alt="Uprising Esports Payment QR Code"
             className="w-52 h-52 sm:w-60 sm:h-60 object-contain rounded-xl"
           />
         </div>
