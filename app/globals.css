@@ -120,6 +120,206 @@ body {
   animation: glowPulse 2s ease-in-out infinite;
 }
 
+/* ─────────────────────────────────────────────────────────────────────────── */
+/* Uprising Kinetic Micro-Animations (Pop-out Text, Cards, Crest & Posters)    */
+/* ─────────────────────────────────────────────────────────────────────────── */
+
+@keyframes uprPopIn {
+  0%   { opacity: 0; transform: scale(0.84) translateY(10px); }
+  65%  { opacity: 1; transform: scale(1.02) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.upr-pop-overlay {
+  animation: uprPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Text / label pop-out on cursor hover */
+.upr-pop-text {
+  display: inline-block;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              color 0.2s ease,
+              text-shadow 0.24s ease;
+  will-change: transform;
+}
+@media (hover: hover) {
+  .upr-pop-text:hover,
+  .group:hover .upr-pop-text-group {
+    transform: translateY(-2px) scale(1.03);
+    text-shadow: 0 4px 14px rgba(255, 184, 0, 0.18);
+  }
+}
+.upr-pop-text:active {
+  transform: scale(0.97);
+}
+
+/* Nav & Footer link micro-pop + smooth underline sweep */
+.upr-pop-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease;
+}
+.upr-pop-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 100%;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #FFB800, #38BDF8);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) {
+  .upr-pop-link:hover {
+    transform: translateX(3px) translateY(-1px) scale(1.02);
+  }
+  .upr-pop-link:hover::after {
+    transform: scaleX(1);
+  }
+}
+.upr-pop-link:active {
+  transform: scale(0.97);
+}
+
+/* Card & lobby panel tactile 3D lift / pop-out */
+.upr-pop-card {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.22s ease;
+  will-change: transform;
+}
+@media (hover: hover) {
+  .upr-pop-card:hover {
+    transform: translateY(-5px) scale(1.012);
+    box-shadow: 0 20px 38px -12px rgba(10, 17, 40, 0.18),
+                0 0 0 1px rgba(255, 184, 0, 0.28);
+  }
+}
+.upr-pop-card:active {
+  transform: scale(0.99);
+}
+
+/* Inner info block (Schedule, Prize Box, Entry Block, Team Row) subtle pop-out */
+.upr-pop-subcard {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.22s ease,
+              background-color 0.2s ease,
+              border-color 0.2s ease;
+  will-change: transform;
+}
+@media (hover: hover) {
+  .upr-pop-subcard:hover {
+    transform: translateY(-2.5px) scale(1.018);
+    box-shadow: 0 10px 20px -8px rgba(10, 17, 40, 0.14);
+  }
+}
+.upr-pop-subcard:active {
+  transform: scale(0.985);
+}
+
+/* Interactive Crest Logo tilt & float on cursor hover or press */
+.upr-logo-motion {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.32s ease,
+              filter 0.25s ease;
+  will-change: transform;
+}
+@media (hover: hover) {
+  .upr-logo-wrap:hover .upr-logo-motion,
+  .upr-logo-motion:hover {
+    transform: translateY(-2px) scale(1.1) rotate(-5deg);
+    box-shadow: 0 0 18px rgba(255, 184, 0, 0.45);
+    filter: brightness(1.08);
+  }
+  .upr-logo-wrap:hover .upr-logo-brand {
+    transform: translateX(2px) scale(1.03);
+    color: #FFB800;
+  }
+}
+.upr-logo-brand {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+}
+.upr-logo-wrap:active .upr-logo-motion {
+  transform: scale(0.93) rotate(2deg);
+}
+
+/* Metallic glint sweep for primary CTA buttons */
+.upr-shine {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+.upr-shine::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .upr-shine:hover {
+    transform: translateY(-2px) scale(1.02);
+  }
+  .upr-shine:hover::before {
+    left: 140%;
+  }
+}
+.upr-shine:active {
+  transform: scale(0.97);
+}
+
+/* Poster frame desktop hover lift + mobile tight-press spring */
+.upr-poster-frame {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.26s ease;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (hover: hover) {
+  .upr-poster-frame:hover {
+    transform: translateY(-2px) scale(1.015);
+    box-shadow: 0 16px 32px -10px rgba(10, 17, 40, 0.35);
+  }
+}
+.upr-poster-pressing {
+  transform: scale(0.96) !important;
+  box-shadow: 0 0 0 3px rgba(255, 184, 0, 0.65) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upr-pop-text,
+  .upr-pop-link,
+  .upr-pop-link::after,
+  .upr-pop-card,
+  .upr-pop-subcard,
+  .upr-logo-motion,
+  .upr-logo-brand,
+  .upr-shine,
+  .upr-shine::before,
+  .upr-poster-frame,
+  .upr-pop-overlay {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 /* iOS Safari font zoom fix: inputs with font-size < 16px cause page zoom-in on tap */
 @media screen and (max-width: 640px) {
   input, select, textarea {

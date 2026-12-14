@@ -134,7 +134,7 @@ export default function HowItWorksPage() {
             {STEPS.map((item) => (
               <article
                 key={item.step}
-                className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm space-y-4"
+                className="upr-pop-card rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -147,7 +147,7 @@ export default function HowItWorksPage() {
                       >
                         {item.badge}
                       </span>
-                      <h2 className="text-lg sm:text-xl font-black text-slate-900 mt-1">
+                      <h2 className="upr-pop-text text-lg sm:text-xl font-black text-slate-900 mt-1">
                         {item.title}
                       </h2>
                     </div>
@@ -168,7 +168,7 @@ export default function HowItWorksPage() {
                 <div className="flex flex-wrap gap-2.5 pt-1">
                   <Link
                     href={item.ctaHref}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0A1128] hover:bg-slate-800 text-white font-bold px-4 py-2.5 text-xs sm:text-sm transition-colors"
+                    className="upr-shine inline-flex items-center gap-1.5 rounded-xl bg-[#0A1128] hover:bg-slate-800 text-white font-bold px-4 py-2.5 text-xs sm:text-sm transition-colors"
                   >
                     {item.ctaLabel}
                   </Link>

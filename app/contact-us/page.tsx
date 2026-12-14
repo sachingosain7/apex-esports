@@ -33,10 +33,10 @@ export default function ContactUsPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
           {/* Primary Support Channels (High-Contrast Accessible Buttons) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col justify-between gap-4">
+            <div className="upr-pop-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col justify-between gap-4">
               <div className="space-y-2">
                 <span className="text-2xl">✉️</span>
-                <h2 className="text-base font-black text-slate-900">Email Support</h2>
+                <h2 className="upr-pop-text text-base font-black text-slate-900">Email Support</h2>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   Best for refund claims, duplicate UPI payments, account queries, and screenshot
                   proof.
@@ -52,10 +52,10 @@ export default function ContactUsPage() {
               </a>
             </div>
 
-            <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm flex flex-col justify-between gap-4">
+            <div className="upr-pop-card rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm flex flex-col justify-between gap-4">
               <div className="space-y-2">
                 <span className="text-2xl">📲</span>
-                <h2 className="text-base font-black text-slate-900">WhatsApp Desk</h2>
+                <h2 className="upr-pop-text text-base font-black text-slate-900">WhatsApp Desk</h2>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   Fast replies for urgent pre-match lobby schedule, group link, or verification
                   questions.
@@ -73,10 +73,10 @@ export default function ContactUsPage() {
               </a>
             </div>
 
-            <div className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm flex flex-col justify-between gap-4">
+            <div className="upr-pop-card rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm flex flex-col justify-between gap-4">
               <div className="space-y-2">
                 <span className="text-2xl">🎙️</span>
-                <h2 className="text-base font-black text-slate-900">Live Lobby Comms</h2>
+                <h2 className="upr-pop-text text-base font-black text-slate-900">Live Lobby Comms</h2>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   Inside an active lobby &amp; someone stole your slot? Message or join voice chat
                   with hosts directly.

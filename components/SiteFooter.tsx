@@ -21,7 +21,7 @@ export function SiteFooter({
               <p className="text-[11px] font-black uppercase tracking-widest text-[#FFB800]">
                 Built for the Underdogs
               </p>
-              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+              <h2 className="upr-pop-text text-xl sm:text-2xl font-black tracking-tight text-white">
                 Ready to drop in?
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed">
@@ -32,13 +32,13 @@ export function SiteFooter({
             <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full md:w-auto">
               <Link
                 href="/how-it-works"
-                className="flex-1 sm:flex-none text-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/15 text-white font-bold px-4 py-3 text-xs sm:text-sm transition-colors"
+                className="upr-shine flex-1 sm:flex-none text-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/15 text-white font-bold px-4 py-3 text-xs sm:text-sm transition-colors"
               >
                 How it works
               </Link>
               <Link
                 href="/#tournaments"
-                className="flex-1 sm:flex-none text-center rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-5 py-3 text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition-colors inline-flex items-center justify-center gap-1.5"
+                className="upr-shine flex-1 sm:flex-none text-center rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-5 py-3 text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition-colors inline-flex items-center justify-center gap-1.5"
               >
                 <span>🏆</span>
                 <span>See tournaments</span>
@@ -52,24 +52,24 @@ export function SiteFooter({
         <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
           {/* Col 1: Brand + Trust Badges */}
           <div className="space-y-3.5">
-            <Link href="/" className="flex items-center gap-2.5 font-black text-base text-white">
+            <Link href="/" className="upr-logo-wrap flex items-center gap-2.5 font-black text-base text-white">
               <img
                 src="/uprising-logo.jpg"
                 alt={`${ORG_NAME} Logo`}
-                className="w-8 h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
+                className="upr-logo-motion w-8 h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
               />
-              <span>{ORG_NAME}</span>
+              <span className="upr-logo-brand">{ORG_NAME}</span>
             </Link>
             <p className="text-slate-400 leading-relaxed">
               Custom-room tournaments, daily scrims &amp; leagues built for underdog squads. Fair
               rooms, clear 3-match schedules, auto Gmail IDPs, and fast UPI payouts.
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+              <span className="upr-pop-text inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
                 <span>✓</span>
                 <span>UPI Payments</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-bold text-[#FFB800]">
+              <span className="upr-pop-text inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-bold text-[#FFB800]">
                 <span>🛡️</span>
                 <span>Verified Teams</span>
               </span>
@@ -81,25 +81,25 @@ export function SiteFooter({
             <p className="text-white font-black text-xs uppercase tracking-wider">Explore</p>
             <ul className="space-y-2">
               <li>
-                <Link href="/#tournaments" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/#tournaments" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>🎮</span>
                   <span>Tournaments &amp; Scrims</span>
                 </Link>
               </li>
               <li>
-                <Link href="/how-it-works" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/how-it-works" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>⚡</span>
                   <span>How it works</span>
                 </Link>
               </li>
               <li>
-                <Link href="/my-tournaments" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/my-tournaments" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>🔑</span>
                   <span>My registrations &amp; IDP</span>
                 </Link>
               </li>
               <li>
-                <Link href="/about-us" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/about-us" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>ℹ️</span>
                   <span>About us</span>
                 </Link>
@@ -112,19 +112,19 @@ export function SiteFooter({
             <p className="text-white font-black text-xs uppercase tracking-wider">Help</p>
             <ul className="space-y-2">
               <li>
-                <Link href="/faq" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/faq" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>❓</span>
                   <span>FAQ</span>
                 </Link>
               </li>
               <li>
-                <Link href="/contact-us" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/contact-us" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>✉️</span>
                   <span>Contact us</span>
                 </Link>
               </li>
               <li>
-                <Link href="/fair-play" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/fair-play" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>🛡️</span>
                   <span>Fair play rules</span>
                 </Link>
@@ -134,13 +134,13 @@ export function SiteFooter({
                   <button
                     type="button"
                     onClick={onOpenUtrModal}
-                    className="hover:text-[#FFB800] transition-colors inline-flex items-center gap-1.5 text-left cursor-pointer"
+                    className="upr-pop-link hover:text-[#FFB800] transition-colors inline-flex items-center gap-1.5 text-left cursor-pointer"
                   >
                     <span>🔍</span>
                     <span>UTR Room Finder</span>
                   </button>
                 ) : (
-                  <Link href="/comms" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <Link href="/comms" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                     <span>🎙️</span>
                     <span>Live Lobby Chat &amp; Voice</span>
                   </Link>
@@ -173,26 +173,26 @@ export function SiteFooter({
             <p className="text-white font-black text-xs uppercase tracking-wider">Legal</p>
             <ul className="space-y-2">
               <li>
-                <Link href="/terms-and-conditions" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/terms-and-conditions" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>📄</span>
                   <span>Terms and conditions</span>
                 </Link>
               </li>
               <li>
-                <Link href="/privacy-policy" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/privacy-policy" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>🔒</span>
                   <span>Privacy policy</span>
                 </Link>
               </li>
               <li>
-                <Link href="/refund-policy" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                <Link href="/refund-policy" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>↩️</span>
                   <span>Refund policy</span>
                 </Link>
               </li>
               {isAdmin && (
                 <li className="pt-1">
-                  <Link href="/admin" className="text-[#FFB800] hover:underline font-bold inline-flex items-center gap-1">
+                  <Link href="/admin" className="upr-pop-link text-[#FFB800] hover:underline font-bold inline-flex items-center gap-1">
                     <span>⚡</span>
                     <span>Admin Command Center →</span>
                   </Link>

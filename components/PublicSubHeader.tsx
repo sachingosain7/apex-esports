@@ -15,14 +15,14 @@ export function PublicSubHeader({ activePath }: { activePath?: string }) {
       <div className="mx-auto flex max-w-6xl items-center justify-between px-3 sm:px-6 py-3 gap-2 sm:gap-4">
         <Link
           href="/"
-          className="flex items-center gap-2 text-base sm:text-lg font-black tracking-tight shrink-0"
+          className="upr-logo-wrap flex items-center gap-2 text-base sm:text-lg font-black tracking-tight shrink-0"
         >
           <img
             src="/uprising-logo.jpg"
             alt={`${ORG_NAME} Logo`}
-            className="w-8 h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
+            className="upr-logo-motion w-8 h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
           />
-          <span className="truncate">{ORG_NAME}</span>
+          <span className="upr-logo-brand truncate">{ORG_NAME}</span>
         </Link>
 
         <nav className="hidden md:flex items-center gap-5 text-xs sm:text-sm font-semibold text-slate-300">
@@ -32,7 +32,7 @@ export function PublicSubHeader({ activePath }: { activePath?: string }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`transition-colors whitespace-nowrap ${
+                className={`upr-pop-link transition-colors whitespace-nowrap ${
                   isActive ? "text-[#FFB800] font-bold" : "hover:text-white"
                 }`}
               >
@@ -52,7 +52,7 @@ export function PublicSubHeader({ activePath }: { activePath?: string }) {
           </Link>
           <Link
             href="/#tournaments"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-3.5 sm:px-4 py-1.5 text-xs shadow-sm transition-colors whitespace-nowrap"
+            className="upr-shine inline-flex items-center gap-1.5 rounded-full bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-3.5 sm:px-4 py-1.5 text-xs shadow-sm transition-colors whitespace-nowrap"
           >
             <span>🎮</span>
             <span>Join Lobby</span>

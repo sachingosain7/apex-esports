@@ -309,14 +309,14 @@ export default function FaqPage() {
                 return (
                   <div
                     key={item.id}
-                    className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden"
+                    className="upr-pop-subcard rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden"
                   >
                     <button
                       type="button"
                       onClick={() => toggle(item.id)}
                       className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-4 text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
                     >
-                      <span className="text-xs sm:text-sm font-extrabold text-slate-900">
+                      <span className="upr-pop-text text-xs sm:text-sm font-extrabold text-slate-900">
                         {item.question}
                       </span>
                       <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-700 font-black text-sm flex items-center justify-center shrink-0">

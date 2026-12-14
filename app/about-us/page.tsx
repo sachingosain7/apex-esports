@@ -56,7 +56,7 @@ export default function AboutUsPage() {
           <img
             src="/uprising-logo.jpg"
             alt={`${ORG_NAME} Crest`}
-            className="w-24 h-24 sm:w-32 sm:h-32 rounded-3xl object-cover border-2 border-[#FFB800]/50 shadow-2xl shrink-0"
+            className="upr-logo-motion w-24 h-24 sm:w-32 sm:h-32 rounded-3xl object-cover border-2 border-[#FFB800]/50 shadow-2xl shrink-0 cursor-pointer"
           />
         </div>
       </section>
@@ -78,10 +78,10 @@ export default function AboutUsPage() {
             {PILLARS.map((pillar) => (
               <div
                 key={pillar.title}
-                className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-2"
+                className="upr-pop-card rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-2"
               >
                 <span className="text-2xl">{pillar.icon}</span>
-                <h3 className="text-base sm:text-lg font-black text-slate-900">{pillar.title}</h3>
+                <h3 className="upr-pop-text text-base sm:text-lg font-black text-slate-900">{pillar.title}</h3>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{pillar.body}</p>
               </div>
             ))}

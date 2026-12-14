@@ -7,6 +7,7 @@ import { extractLobbyLabel } from "@/lib/matchIdp";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { SiteFooter } from "@/components/SiteFooter";
+import { InteractivePoster } from "@/components/InteractivePoster";
 import { fetchPosterFallbackMap } from "@/lib/eventPosters";
 import {
   getLatest3AmIstCutoffMs,
@@ -241,7 +242,7 @@ function MatchScheduleBox({
   const starts = startTimes?.trim() || "Starting per schedule";
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 sm:p-3 space-y-2 min-w-0 w-full overflow-hidden">
+    <div className="upr-pop-subcard rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 sm:p-3 space-y-2 min-w-0 w-full overflow-hidden">
       <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-bold text-slate-700 gap-1.5 min-w-0">
         <span className="uppercase tracking-wider flex items-center gap-1.5 min-w-0 truncate">
           <span>🎯</span>
@@ -577,7 +578,7 @@ function TeamRoster({
               return (
                 <div
                   key={r.created_at + i}
-                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white transition-colors"
+                  className="upr-pop-subcard flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white transition-colors"
                 >
                   {/* Left: Savage Esports stacked layout (Team Name on top, Number with XX underneath) */}
                   <div className="min-w-0 flex-1 space-y-0.5">
@@ -699,30 +700,22 @@ function EventCard({
 
   return (
     <div
-      className={`flex flex-col gap-3 sm:gap-3.5 rounded-2xl border bg-white p-3.5 sm:p-5 transition-all duration-200 w-full min-w-0 max-w-full overflow-hidden ${
+      className={`upr-pop-card flex flex-col gap-3 sm:gap-3.5 rounded-2xl border bg-white p-3.5 sm:p-5 w-full min-w-0 max-w-full overflow-hidden ${
         selected
           ? "border-amber-400 ring-2 ring-amber-400/30 shadow-xl"
-          : "border-slate-200/90 hover:border-slate-300 hover:shadow-lg shadow-sm"
+          : "border-slate-200/90 hover:border-amber-300 shadow-sm"
       }`}
     >
-      {/* ── Event Poster Banner (Top of Card above Match Info) ── */}
+      {/* ── Event Poster Banner (Desktop Hover Lift + Mobile Tight-Press Pop-Out) ── */}
       {e.poster_url && (
-        <button
-          type="button"
-          onClick={() => onViewPoster?.({ url: e.poster_url!, title: e.title })}
-          className="-mx-3.5 -mt-3.5 sm:-mx-5 sm:-mt-5 mb-0.5 relative aspect-[16/9] w-[calc(100%+1.75rem)] sm:w-[calc(100%+2.5rem)] overflow-hidden bg-slate-950 group cursor-pointer block text-left"
-          title="Tap to view full poster"
-        >
-          <img
-            src={e.poster_url}
-            alt={`${e.title} Official Poster`}
-            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/15 pointer-events-none" />
-          <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold backdrop-blur-xs border border-white/15">
-            🔍 Full Poster
-          </span>
-        </button>
+        <InteractivePoster
+          src={e.poster_url}
+          alt={`${e.title} Official Poster`}
+          title={e.title}
+          badgeText="🔍 Tap / Hold to Pop Out"
+          onOpenLightbox={() => onViewPoster?.({ url: e.poster_url!, title: e.title })}
+          className="-mx-3.5 -mt-3.5 sm:-mx-5 sm:-mt-5 mb-0.5 aspect-[16/9] w-[calc(100%+1.75rem)] sm:w-[calc(100%+2.5rem)] bg-slate-950"
+        />
       )}
 
       {/* ── Top Badge Row ── */}
@@ -755,7 +748,7 @@ function EventCard({
 
       {/* ── Title & Timing ── */}
       <div className="min-w-0">
-        <h3 className="text-base sm:text-lg font-black text-slate-900 leading-snug truncate" title={e.title}>
+        <h3 className="upr-pop-text text-base sm:text-lg font-black text-slate-900 leading-snug truncate max-w-full" title={e.title}>
           {e.title}
         </h3>
         <p className="text-xs text-slate-500 font-medium mt-0.5 truncate">
@@ -795,7 +788,7 @@ function EventCard({
             ev.stopPropagation();
             onViewPrize(e);
           }}
-          className="rounded-xl bg-blue-50/80 border border-blue-200/90 p-2.5 sm:p-3 text-left hover:bg-blue-100/70 transition-colors group cursor-pointer min-w-0 overflow-hidden"
+          className="upr-pop-subcard rounded-xl bg-blue-50/80 border border-blue-200/90 p-2.5 sm:p-3 text-left hover:bg-blue-100/70 transition-colors group cursor-pointer min-w-0 overflow-hidden"
           title="Click to view Top 4 Prize Distribution"
         >
           <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-extrabold text-blue-700 uppercase tracking-wider mb-0.5 gap-1 min-w-0">
@@ -810,7 +803,7 @@ function EventCard({
         </button>
 
         {/* Entry Fee */}
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 sm:p-3 flex flex-col justify-between min-w-0 overflow-hidden">
+        <div className="upr-pop-subcard rounded-xl bg-slate-50 border border-slate-200 p-2.5 sm:p-3 flex flex-col justify-between min-w-0 overflow-hidden">
           <span className="text-[9px] sm:text-[10px] font-extrabold text-slate-500 uppercase tracking-wider truncate">
             ENTRY FEE
           </span>
@@ -925,7 +918,7 @@ function EventCard({
       ) : (
         <button
           onClick={onToggle}
-          className={`mt-auto rounded-xl px-4 py-3 min-h-[44px] flex items-center justify-center text-sm font-black transition-all duration-150 cursor-pointer ${
+          className={`upr-shine mt-auto rounded-xl px-4 py-3 min-h-[44px] flex items-center justify-center text-sm font-black transition-all duration-150 cursor-pointer ${
             selected
               ? "bg-[#0F172A] text-white hover:bg-slate-800 shadow-md"
               : "bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 shadow-md shadow-amber-500/20"
@@ -1341,33 +1334,33 @@ export default function Home() {
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0A1128]/95 backdrop-blur-md text-white w-full">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-3 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4 w-full">
           {/* Brand Logo */}
-          <a href="/" className="flex items-center gap-2 text-base sm:text-xl font-black tracking-tight shrink min-w-0">
+          <a href="/" className="upr-logo-wrap flex items-center gap-2 text-base sm:text-xl font-black tracking-tight shrink min-w-0">
             <img
               src="/uprising-logo.jpg"
               alt={`${ORG_NAME} Logo`}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
+              className="upr-logo-motion w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
             />
-            <span className="truncate">{ORG_NAME}</span>
+            <span className="upr-logo-brand truncate">{ORG_NAME}</span>
           </a>
 
           {/* Desktop Navigation Links */}
           <nav className="hidden lg:flex items-center gap-5 text-sm font-semibold text-slate-300">
-            <a href="#tournaments" className="hover:text-white transition-colors">
+            <a href="#tournaments" className="upr-pop-link hover:text-white transition-colors">
               Tournaments
             </a>
-            <a href="/how-it-works" className="hover:text-white transition-colors">
+            <a href="/how-it-works" className="upr-pop-link hover:text-white transition-colors">
               How it works
             </a>
-            <a href="/my-tournaments" className="hover:text-white transition-colors flex items-center gap-1">
+            <a href="/my-tournaments" className="upr-pop-link hover:text-white transition-colors flex items-center gap-1">
               <span>🔑</span>
               <span>Room ID &amp; Password</span>
             </a>
-            <a href="/faq" className="hover:text-white transition-colors">
+            <a href="/faq" className="upr-pop-link hover:text-white transition-colors">
               FAQ
             </a>
             <button
               onClick={() => setUtrModalOpen(true)}
-              className="hover:text-[#FFB800] transition-colors flex items-center gap-1 cursor-pointer"
+              className="upr-pop-link hover:text-[#FFB800] transition-colors flex items-center gap-1 cursor-pointer"
             >
               <span>🔍</span>
               <span>Find My Room (UTR)</span>
@@ -1468,13 +1461,13 @@ export default function Home() {
             <div className="space-y-4">
               {/* Drawer Top Header */}
               <div className="flex items-center justify-between pb-3.5 border-b border-white/10">
-                <div className="flex items-center gap-2 font-black text-lg">
+                <div className="upr-logo-wrap flex items-center gap-2 font-black text-lg">
                   <img
                     src="/uprising-logo.jpg"
                     alt={`${ORG_NAME} Logo`}
-                    className="w-7 h-7 rounded-lg object-cover border border-amber-400/40 shrink-0"
+                    className="upr-logo-motion w-7 h-7 rounded-lg object-cover border border-amber-400/40 shrink-0"
                   />
-                  <span>{ORG_NAME}</span>
+                  <span className="upr-logo-brand">{ORG_NAME}</span>
                 </div>
                 <button
                   onClick={() => setMobileMenuOpen(false)}
@@ -1689,9 +1682,9 @@ export default function Home() {
 
             {/* Headline matching Savage reference */}
             <h1 className="text-3xl sm:text-6xl font-black tracking-tight leading-[1.1] text-white">
-              Pick a match.
+              <span className="upr-pop-text">Pick a match.</span>
               <br />
-              <span className="text-[#FFB800]">Lock your squad.</span>
+              <span className="upr-pop-text text-[#FFB800]">Lock your squad.</span>
             </h1>
 
             <p className="mt-4 text-sm sm:text-lg text-slate-300 leading-relaxed max-w-2xl font-normal">
@@ -1704,27 +1697,27 @@ export default function Home() {
             <div className="mt-6 sm:mt-8 flex flex-wrap items-center gap-3">
               <a
                 href="#tournaments"
-                className="rounded-full bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-6 sm:px-7 py-3 text-sm sm:text-base transition-all shadow-lg shadow-amber-500/20"
+                className="upr-shine rounded-full bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-6 sm:px-7 py-3 text-sm sm:text-base transition-all shadow-lg shadow-amber-500/20"
               >
                 See tournaments
               </a>
               <a
                 href="#leagues"
-                className="rounded-full bg-white/10 hover:bg-white/15 text-white font-bold px-6 py-3 text-sm sm:text-base border border-white/20 transition-all"
+                className="upr-shine rounded-full bg-white/10 hover:bg-white/15 text-white font-bold px-6 py-3 text-sm sm:text-base border border-white/20 transition-all"
               >
                 See leagues
               </a>
               <button
                 type="button"
                 onClick={() => setUtrModalOpen(true)}
-                className="rounded-full bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-bold px-5 py-3 text-xs sm:text-sm border border-blue-500/40 transition-all flex items-center gap-1.5 cursor-pointer"
+                className="upr-shine rounded-full bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-bold px-5 py-3 text-xs sm:text-sm border border-blue-500/40 transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <span>🔍</span>
                 <span>Paid? Get Room Details</span>
               </button>
               <a
                 href="/how-it-works"
-                className="rounded-full bg-white/5 hover:bg-white/15 text-slate-200 font-bold px-5 py-3 text-xs sm:text-sm border border-white/15 transition-all flex items-center gap-1.5"
+                className="upr-shine rounded-full bg-white/5 hover:bg-white/15 text-slate-200 font-bold px-5 py-3 text-xs sm:text-sm border border-white/15 transition-all flex items-center gap-1.5"
               >
                 <span>⚡</span>
                 <span>How it works</span>
@@ -1775,12 +1768,12 @@ export default function Home() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
+              <div className="upr-pop-card rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
                 <div className="space-y-1">
                   <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-800">
                     1 · How to Register
                   </span>
-                  <p className="text-xs font-extrabold text-slate-900">
+                  <p className="upr-pop-text text-xs font-extrabold text-slate-900">
                     Select 1 or More Lobbies
                   </p>
                   <p className="text-[11px] text-slate-600 leading-snug">
@@ -1789,19 +1782,19 @@ export default function Home() {
                 </div>
                 <a
                   href="/register"
-                  className="inline-flex items-center justify-between rounded-lg bg-[#0A1128] hover:bg-slate-800 text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
+                  className="upr-shine inline-flex items-center justify-between rounded-lg bg-[#0A1128] hover:bg-slate-800 text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
                 >
                   <span>Go to Register</span>
                   <span>→</span>
                 </a>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
+              <div className="upr-pop-card rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
                 <div className="space-y-1">
                   <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
                     2 · Safe UPI &amp; Refunds
                   </span>
-                  <p className="text-xs font-extrabold text-slate-900">
+                  <p className="upr-pop-text text-xs font-extrabold text-slate-900">
                     5-Min QR + 12-Digit UTR
                   </p>
                   <p className="text-[11px] text-slate-600 leading-snug">
@@ -1810,19 +1803,19 @@ export default function Home() {
                 </div>
                 <a
                   href="/refund-policy"
-                  className="inline-flex items-center justify-between rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 font-bold px-3 py-1.5 text-[11px] transition-colors"
+                  className="upr-shine inline-flex items-center justify-between rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 font-bold px-3 py-1.5 text-[11px] transition-colors"
                 >
                   <span>Refund &amp; Payment Rules</span>
                   <span>→</span>
                 </a>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
+              <div className="upr-pop-card rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
                 <div className="space-y-1">
                   <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-800">
                     3 · 3-Match IDP + Gmail
                   </span>
-                  <p className="text-xs font-extrabold text-slate-900">
+                  <p className="upr-pop-text text-xs font-extrabold text-slate-900">
                     Live Room ID &amp; Slot View
                   </p>
                   <p className="text-[11px] text-slate-600 leading-snug">
@@ -1831,19 +1824,19 @@ export default function Home() {
                 </div>
                 <a
                   href="/my-tournaments"
-                  className="inline-flex items-center justify-between rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
+                  className="upr-shine inline-flex items-center justify-between rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
                 >
                   <span>Open My Registrations</span>
                   <span>→</span>
                 </a>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
+              <div className="upr-pop-card rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
                 <div className="space-y-1">
                   <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">
                     4 · Lobby Discord &amp; Fair Play
                   </span>
-                  <p className="text-xs font-extrabold text-slate-900">
+                  <p className="upr-pop-text text-xs font-extrabold text-slate-900">
                     Chat &amp; Voice Room Support
                   </p>
                   <p className="text-[11px] text-slate-600 leading-snug">
@@ -1852,7 +1845,7 @@ export default function Home() {
                 </div>
                 <a
                   href="/comms"
-                  className="inline-flex items-center justify-between rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
+                  className="upr-shine inline-flex items-center justify-between rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
                 >
                   <span>Open Lobby Comms</span>
                   <span>→</span>
@@ -2069,13 +2062,13 @@ export default function Home() {
           {/* Section: "Already registered?" Quick Access Card */}
           {/* ────────────────────────────────────────────────────────────────── */}
           <section className="pt-2">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="upr-pop-card rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <span className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-lg flex items-center justify-center shrink-0">
                   🎟️
                 </span>
                 <div>
-                  <h3 className="text-base sm:text-lg font-black text-slate-900">
+                  <h3 className="upr-pop-text text-base sm:text-lg font-black text-slate-900">
                     Already registered?
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-600">
@@ -2087,13 +2080,13 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => setUtrModalOpen(true)}
-                  className="flex-1 sm:flex-none rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-4 py-2.5 text-xs sm:text-sm transition-colors cursor-pointer"
+                  className="upr-shine flex-1 sm:flex-none rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-4 py-2.5 text-xs sm:text-sm transition-colors cursor-pointer"
                 >
                   🔍 Lookup by UTR
                 </button>
                 <a
                   href="/my-tournaments"
-                  className="flex-1 sm:flex-none text-center rounded-xl bg-[#0A1128] hover:bg-slate-800 text-white font-black px-5 py-2.5 text-xs sm:text-sm transition-colors"
+                  className="upr-shine flex-1 sm:flex-none text-center rounded-xl bg-[#0A1128] hover:bg-slate-800 text-white font-black px-5 py-2.5 text-xs sm:text-sm transition-colors"
                 >
                   My registrations →
                 </a>
@@ -2181,7 +2174,7 @@ export default function Home() {
               </button>
               <a
                 href={"/register?e=" + sel.join(",")}
-                className="rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 px-4 sm:px-6 py-2 sm:py-2.5 text-xs sm:text-sm font-black transition-all shadow-lg shadow-amber-500/25 shrink-0"
+                className="upr-shine rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 px-4 sm:px-6 py-2 sm:py-2.5 text-xs sm:text-sm font-black transition-all shadow-lg shadow-amber-500/25 shrink-0"
               >
                 Register selected →
               </a>
@@ -2236,11 +2229,11 @@ export default function Home() {
       {/* Event / Tournament Official Poster Lightbox */}
       {posterLightbox && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-5 animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-5"
           onClick={() => setPosterLightbox(null)}
         >
           <div
-            className="bg-white rounded-3xl p-4 sm:p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl"
+            className="upr-pop-overlay bg-white rounded-3xl p-4 sm:p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl"
             onClick={(ev) => ev.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -2271,11 +2264,11 @@ export default function Home() {
       {/* High-Res Final Points Table Screenshot Lightbox */}
       {pointsImageModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-5 animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-5"
           onClick={() => setPointsImageModal(null)}
         >
           <div
-            className="bg-white rounded-3xl p-4 sm:p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl"
+            className="upr-pop-overlay bg-white rounded-3xl p-4 sm:p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl"
             onClick={(ev) => ev.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
