@@ -1,4 +1,4 @@
-import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
+import { ORG_NAME, SITE_DOMAIN, SITE_URL, SUPPORT_WHATSAPP } from "@/lib/config";
 
 export interface IdpMatchInfo {
   matchNumber: number;
@@ -190,7 +190,7 @@ ${matchesText}
 2. Mobile devices ONLY (No emulators).
 3. Ready up 5 minutes before match start.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🔑 View live credentials on web: https://apex-esports.vercel.app/my-tournaments
+🔑 View live credentials on web: ${SITE_URL}/my-tournaments
 ${data.whatsappGroupLink ? `📲 Lobby WhatsApp Group: ${data.whatsappGroupLink}\n` : ""}
 Good luck!
 — ${ORG_NAME} Command Center`.trim();
@@ -224,7 +224,7 @@ export async function sendIdpEmail(payload: IdpNotificationPayload): Promise<Sen
           Authorization: `Bearer ${resendApiKey.trim()}`,
         },
         body: JSON.stringify({
-          from: process.env.EMAIL_FROM || `${ORG_NAME} <tournaments@apex-esports.in>`,
+          from: process.env.EMAIL_FROM || `${ORG_NAME} <tournaments@${SITE_DOMAIN}>`,
           to: [payload.recipientEmail],
           subject,
           html,

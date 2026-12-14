@@ -15,6 +15,15 @@ export const UPI_ID = "7678539690@yespop";
 /** Payee name that appears in UPI apps (matches organization, no personal name) */
 export const UPI_PAYEE_NAME = "Uprising Esports";
 
+/** Primary custom domain */
+export const SITE_DOMAIN = "uprisingesport.in";
+
+/** Full canonical base URL */
+export const SITE_URL = "https://uprisingesport.in";
+
+/** Official support email */
+export const SUPPORT_EMAIL = "support@uprisingesport.in";
+
 /**
  * WhatsApp support number (with country code, no spaces or dashes).
  * Used for support deep-links: https://wa.me/<SUPPORT_WHATSAPP>

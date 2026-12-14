@@ -1,0 +1,230 @@
+"use client";
+
+import Link from "next/link";
+import { ORG_NAME, SUPPORT_EMAIL, SUPPORT_WHATSAPP } from "@/lib/config";
+
+export function SiteFooter({
+  showPreFooter = true,
+  isAdmin = false,
+  onOpenUtrModal,
+}: {
+  showPreFooter?: boolean;
+  isAdmin?: boolean;
+  onOpenUtrModal?: () => void;
+}) {
+  return (
+    <>
+      {showPreFooter && (
+        <section className="bg-gradient-to-r from-[#0F1B3D] via-[#13224A] to-[#0A1128] border-t border-slate-800/80 text-white">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-black uppercase tracking-widest text-[#FFB800]">
+                Built for the Underdogs
+              </p>
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                Ready to drop in?
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed">
+                Pick a BGMI lobby, pay by instant UPI QR, and receive your 3-Match IDP, Gmail
+                notification, and live squad voice comms in minutes.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full md:w-auto">
+              <Link
+                href="/how-it-works"
+                className="flex-1 sm:flex-none text-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/15 text-white font-bold px-4 py-3 text-xs sm:text-sm transition-colors"
+              >
+                How it works
+              </Link>
+              <Link
+                href="/#tournaments"
+                className="flex-1 sm:flex-none text-center rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-5 py-3 text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition-colors inline-flex items-center justify-center gap-1.5"
+              >
+                <span>🏆</span>
+                <span>See tournaments</span>
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <footer className="bg-[#070E1E] text-slate-400 pt-12 pb-16 border-t border-slate-800 text-xs">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
+          {/* Col 1: Brand + Trust Badges */}
+          <div className="space-y-3.5">
+            <Link href="/" className="flex items-center gap-2.5 font-black text-base text-white">
+              <img
+                src="/uprising-logo.jpg"
+                alt={`${ORG_NAME} Logo`}
+                className="w-8 h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
+              />
+              <span>{ORG_NAME}</span>
+            </Link>
+            <p className="text-slate-400 leading-relaxed">
+              Custom-room tournaments, daily scrims &amp; leagues built for underdog squads. Fair
+              rooms, clear 3-match schedules, auto Gmail IDPs, and fast UPI payouts.
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+                <span>✓</span>
+                <span>UPI Payments</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-bold text-[#FFB800]">
+                <span>🛡️</span>
+                <span>Verified Teams</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Col 2: Explore */}
+          <div className="space-y-2.5">
+            <p className="text-white font-black text-xs uppercase tracking-wider">Explore</p>
+            <ul className="space-y-2">
+              <li>
+                <Link href="/#tournaments" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>🎮</span>
+                  <span>Tournaments &amp; Scrims</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/how-it-works" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>⚡</span>
+                  <span>How it works</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/my-tournaments" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>🔑</span>
+                  <span>My registrations &amp; IDP</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/about-us" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>ℹ️</span>
+                  <span>About us</span>
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Col 3: Help */}
+          <div className="space-y-2.5">
+            <p className="text-white font-black text-xs uppercase tracking-wider">Help</p>
+            <ul className="space-y-2">
+              <li>
+                <Link href="/faq" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>❓</span>
+                  <span>FAQ</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact-us" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>✉️</span>
+                  <span>Contact us</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/fair-play" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>🛡️</span>
+                  <span>Fair play rules</span>
+                </Link>
+              </li>
+              <li>
+                {onOpenUtrModal ? (
+                  <button
+                    type="button"
+                    onClick={onOpenUtrModal}
+                    className="hover:text-[#FFB800] transition-colors inline-flex items-center gap-1.5 text-left cursor-pointer"
+                  >
+                    <span>🔍</span>
+                    <span>UTR Room Finder</span>
+                  </button>
+                ) : (
+                  <Link href="/comms" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                    <span>🎙️</span>
+                    <span>Live Lobby Chat &amp; Voice</span>
+                  </Link>
+                )}
+              </li>
+            </ul>
+            <div className="pt-1 text-[11px] text-slate-400 space-y-0.5">
+              <p>
+                Email:{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="text-slate-200 hover:text-white underline">
+                  {SUPPORT_EMAIL}
+                </a>
+              </p>
+              <p>
+                WhatsApp:{" "}
+                <a
+                  href={`https://wa.me/${SUPPORT_WHATSAPP}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-400 hover:underline font-semibold"
+                >
+                  +{SUPPORT_WHATSAPP}
+                </a>
+              </p>
+            </div>
+          </div>
+
+          {/* Col 4: Legal */}
+          <div className="space-y-2.5">
+            <p className="text-white font-black text-xs uppercase tracking-wider">Legal</p>
+            <ul className="space-y-2">
+              <li>
+                <Link href="/terms-and-conditions" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>📄</span>
+                  <span>Terms and conditions</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy-policy" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>🔒</span>
+                  <span>Privacy policy</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/refund-policy" className="hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>↩️</span>
+                  <span>Refund policy</span>
+                </Link>
+              </li>
+              {isAdmin && (
+                <li className="pt-1">
+                  <Link href="/admin" className="text-[#FFB800] hover:underline font-bold inline-flex items-center gap-1">
+                    <span>⚡</span>
+                    <span>Admin Command Center →</span>
+                  </Link>
+                </li>
+              )}
+            </ul>
+          </div>
+        </div>
+
+        {/* Bottom Copyright & Legal Trademark Disclaimer */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-slate-500">
+          <div className="space-y-1">
+            <p className="font-semibold text-slate-400">
+              © 2026 {ORG_NAME}. All rights reserved.
+            </p>
+            <p className="text-[11px] leading-relaxed">
+              BGMI is a trademark of KRAFTON, Inc. Free Fire is a trademark of Garena. {ORG_NAME}{" "}
+              is an independent community organiser and is not affiliated with or endorsed by them.
+            </p>
+          </div>
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="shrink-0 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 hover:text-white px-3.5 py-2 font-bold text-slate-300 transition-colors"
+          >
+            ^ Back to top
+          </a>
+        </div>
+      </footer>
+    </>
+  );
+}

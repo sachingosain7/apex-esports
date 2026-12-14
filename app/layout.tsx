@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { ORG_NAME, ORG_TAGLINE } from "@/lib/config";
+import { ORG_NAME, ORG_TAGLINE, SITE_URL } from "@/lib/config";
 import { AISupportBot } from "@/components/AISupportBot";
 
 export const viewport: Viewport = {
@@ -12,6 +12,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: `${ORG_NAME} — Daily Scrims, Tournaments & Leagues`,
     template: `%s | ${ORG_NAME}`,

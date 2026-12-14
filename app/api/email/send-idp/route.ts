@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendIdpEmail, IdpNotificationPayload, IdpMatchInfo } from "@/lib/emailService";
 import { supabase } from "@/lib/supabase";
-import { ORG_NAME } from "@/lib/config";
+import { ORG_NAME, SITE_DOMAIN } from "@/lib/config";
 import { parse3MatchIDP } from "@/lib/matchIdp";
 
 export async function POST(req: NextRequest) {
@@ -138,7 +138,7 @@ export async function POST(req: NextRequest) {
 
     const bccList = bccEmails.join(",");
     const samplePayload: IdpNotificationPayload = {
-      recipientEmail: bccList || "captains@apex-esports.in",
+      recipientEmail: bccList || `captains@${SITE_DOMAIN}`,
       teamName: "All Registered Squads",
       lobbyTitle: eventTitle,
       lobbyMode: eventMode,

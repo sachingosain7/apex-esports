@@ -6,6 +6,7 @@ import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { extractLobbyLabel } from "@/lib/matchIdp";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
+import { SiteFooter } from "@/components/SiteFooter";
 import { fetchPosterFallbackMap } from "@/lib/eventPosters";
 import {
   getLatest3AmIstCutoffMs,
@@ -1031,6 +1032,7 @@ export default function Home() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [filter, setFilter] = useState<FilterKind>("all");
+  const [formatFilter, setFormatFilter] = useState<"all" | "squad" | "duo" | "solo">("all");
   const [sort, setSort] = useState<SortMode>("soon");
   const [search, setSearch] = useState("");
   const [prizeModalEvent, setPrizeModalEvent] = useState<EventRow | null>(null);
@@ -1233,8 +1235,25 @@ export default function Home() {
   }, [loadEvents]);
 
   // ── Derived data ──
-  const filtered = (events ?? []).filter((e) => {
+  const allEvents = events ?? [];
+  const kindCounts = {
+    all: allEvents.length,
+    scrim: allEvents.filter((e) => e.kind === "scrim").length,
+    tournament: allEvents.filter((e) => e.kind === "tournament").length,
+    league: allEvents.filter((e) => e.kind === "league").length,
+  };
+  const modeCounts = {
+    squad: allEvents.filter((e) => (e.mode || "squad").toLowerCase().includes("squad")).length,
+    duo: allEvents.filter((e) => (e.mode || "").toLowerCase().includes("duo")).length,
+    solo: allEvents.filter((e) => (e.mode || "").toLowerCase().includes("solo")).length,
+  };
+
+  const filtered = allEvents.filter((e) => {
     if (filter !== "all" && e.kind !== filter) return false;
+    if (formatFilter !== "all") {
+      const m = (e.mode || "squad").toLowerCase();
+      if (!m.includes(formatFilter)) return false;
+    }
     if (search.trim()) {
       const q = search.toLowerCase();
       return (
@@ -1300,37 +1319,51 @@ export default function Home() {
     });
   }
 
-  const FILTERS: { key: FilterKind; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "scrim", label: "Daily Scrims" },
-    { key: "tournament", label: "Tournaments" },
-    { key: "league", label: "Open leagues" },
+  const FILTERS: { key: FilterKind; label: string; count: number }[] = [
+    { key: "all", label: "All", count: kindCounts.all },
+    { key: "scrim", label: "Daily Scrims", count: kindCounts.scrim },
+    { key: "tournament", label: "Tournaments", count: kindCounts.tournament },
+    { key: "league", label: "Open leagues", count: kindCounts.league },
+  ];
+
+  const FORMAT_FILTERS: { key: "all" | "squad" | "duo" | "solo"; label: string; count: number }[] = [
+    { key: "all", label: "All Formats", count: kindCounts.all },
+    { key: "squad", label: "Squad", count: modeCounts.squad },
+    ...(modeCounts.duo > 0 ? [{ key: "duo" as const, label: "Duo", count: modeCounts.duo }] : []),
+    ...(modeCounts.solo > 0 ? [{ key: "solo" as const, label: "Solo", count: modeCounts.solo }] : []),
   ];
 
   return (
-    <div className="min-h-screen bg-[#0A1128] text-slate-900 flex flex-col w-full max-w-full overflow-x-hidden">
+    <div id="top" className="min-h-screen bg-[#0A1128] text-slate-900 flex flex-col w-full max-w-full overflow-x-hidden">
       {/* ────────────────────────────────────────────────────────────────────── */}
       {/* 1. Header / Navbar (Deep Midnight Navy) */}
       {/* ────────────────────────────────────────────────────────────────────── */}
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0A1128]/95 backdrop-blur-md text-white w-full">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-3 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4 w-full">
           {/* Brand Logo */}
-          <a href="/" className="flex items-center gap-1.5 sm:gap-2 text-base sm:text-xl font-black tracking-tight shrink min-w-0">
-            <span className="text-[#FFB800] text-lg sm:text-xl shrink-0">◆</span>
+          <a href="/" className="flex items-center gap-2 text-base sm:text-xl font-black tracking-tight shrink min-w-0">
+            <img
+              src="/uprising-logo.jpg"
+              alt={`${ORG_NAME} Logo`}
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
+            />
             <span className="truncate">{ORG_NAME}</span>
           </a>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-300">
+          <nav className="hidden lg:flex items-center gap-5 text-sm font-semibold text-slate-300">
             <a href="#tournaments" className="hover:text-white transition-colors">
               Tournaments
             </a>
-            <a href="#leagues" className="hover:text-white transition-colors">
-              Leagues
+            <a href="/how-it-works" className="hover:text-white transition-colors">
+              How it works
             </a>
             <a href="/my-tournaments" className="hover:text-white transition-colors flex items-center gap-1">
               <span>🔑</span>
               <span>Room ID &amp; Password</span>
+            </a>
+            <a href="/faq" className="hover:text-white transition-colors">
+              FAQ
             </a>
             <button
               onClick={() => setUtrModalOpen(true)}
@@ -1436,7 +1469,11 @@ export default function Home() {
               {/* Drawer Top Header */}
               <div className="flex items-center justify-between pb-3.5 border-b border-white/10">
                 <div className="flex items-center gap-2 font-black text-lg">
-                  <span className="text-[#FFB800] text-xl">◆</span>
+                  <img
+                    src="/uprising-logo.jpg"
+                    alt={`${ORG_NAME} Logo`}
+                    className="w-7 h-7 rounded-lg object-cover border border-amber-400/40 shrink-0"
+                  />
                   <span>{ORG_NAME}</span>
                 </div>
                 <button
@@ -1563,6 +1600,46 @@ export default function Home() {
                     <span>My Bookings &amp; Teams</span>
                   </a>
                   <a
+                    href="/how-it-works"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
+                  >
+                    <span className="text-base">⚡</span>
+                    <span>How It Works (Step Guide)</span>
+                  </a>
+                  <a
+                    href="/faq"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
+                  >
+                    <span className="text-base">❓</span>
+                    <span>FAQ &amp; Help Center</span>
+                  </a>
+                  <a
+                    href="/fair-play"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
+                  >
+                    <span className="text-base">🛡️</span>
+                    <span>Fair Play &amp; Rules</span>
+                  </a>
+                  <a
+                    href="/refund-policy"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
+                  >
+                    <span className="text-base">↩️</span>
+                    <span>Refund Policy</span>
+                  </a>
+                  <a
+                    href="/contact-us"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
+                  >
+                    <span className="text-base">✉️</span>
+                    <span>Contact &amp; About Us</span>
+                  </a>
+                  <a
                     href={`https://wa.me/${SUPPORT_WHATSAPP}`}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -1645,6 +1722,13 @@ export default function Home() {
                 <span>🔍</span>
                 <span>Paid? Get Room Details</span>
               </button>
+              <a
+                href="/how-it-works"
+                className="rounded-full bg-white/5 hover:bg-white/15 text-slate-200 font-bold px-5 py-3 text-xs sm:text-sm border border-white/15 transition-all flex items-center gap-1.5"
+              >
+                <span>⚡</span>
+                <span>How it works</span>
+              </a>
             </div>
           </div>
         </div>
@@ -1662,59 +1746,218 @@ export default function Home() {
             </div>
           )}
 
-          {/* ── Filter Tabs & Search Bar ── */}
-          <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between w-full min-w-0">
-            {/* Filter Pills */}
-            <div className="flex gap-2 p-1 rounded-2xl bg-slate-200/80 overflow-x-auto no-scrollbar min-w-0">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.key}
-                  onClick={() => setFilter(f.key)}
-                  className={`shrink-0 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition-all duration-150 ${
-                    filter === f.key
-                      ? "bg-white text-slate-950 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+          {/* ── Feature Understanding & Quick Action Shortcuts Strip ── */}
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-blue-600">
+                  How {ORG_NAME} Works · Built for Underdogs
+                </p>
+                <h2 className="text-sm sm:text-base font-black text-slate-900">
+                  Understand Every Feature &amp; Jump Straight In
+                </h2>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href="/how-it-works"
+                  className="text-xs font-extrabold text-blue-700 hover:underline"
                 >
-                  {f.label}
-                </button>
-              ))}
+                  Full Step Guide →
+                </a>
+                <span className="text-slate-300">·</span>
+                <a
+                  href="/faq"
+                  className="text-xs font-extrabold text-slate-600 hover:text-slate-900 hover:underline"
+                >
+                  FAQ
+                </a>
+              </div>
             </div>
 
-            {/* Search Input & Sort */}
-            <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
-              <div className="relative flex-1 min-w-0 sm:w-60">
-                <svg
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
+                <div className="space-y-1">
+                  <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                    1 · How to Register
+                  </span>
+                  <p className="text-xs font-extrabold text-slate-900">
+                    Select 1 or More Lobbies
+                  </p>
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    Lock Slots 5–25 for your squad in 30 seconds with Team Name &amp; WhatsApp.
+                  </p>
+                </div>
+                <a
+                  href="/register"
+                  className="inline-flex items-center justify-between rounded-lg bg-[#0A1128] hover:bg-slate-800 text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                  />
-                </svg>
-                <input
-                  type="text"
-                  placeholder="Search lobby, map, time…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 outline-none focus:border-blue-600 transition-colors shadow-sm min-w-0"
-                />
+                  <span>Go to Register</span>
+                  <span>→</span>
+                </a>
               </div>
 
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as SortMode)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 transition-colors shadow-sm shrink-0"
-              >
-                <option value="soon">Starting Soon</option>
-                <option value="prize_desc">Prize: High → Low</option>
-                <option value="fee_asc">Entry: Low → High</option>
-              </select>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
+                <div className="space-y-1">
+                  <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                    2 · Safe UPI &amp; Refunds
+                  </span>
+                  <p className="text-xs font-extrabold text-slate-900">
+                    5-Min QR + 12-Digit UTR
+                  </p>
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    Scan QR or pay via UPI app. Transparent refund protection if QR expires or lobby cancels.
+                  </p>
+                </div>
+                <a
+                  href="/refund-policy"
+                  className="inline-flex items-center justify-between rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 font-bold px-3 py-1.5 text-[11px] transition-colors"
+                >
+                  <span>Refund &amp; Payment Rules</span>
+                  <span>→</span>
+                </a>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
+                <div className="space-y-1">
+                  <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-800">
+                    3 · 3-Match IDP + Gmail
+                  </span>
+                  <p className="text-xs font-extrabold text-slate-900">
+                    Live Room ID &amp; Slot View
+                  </p>
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    Credentials drop 15m before Match 1 on site, notification bell &amp; Gmail inbox.
+                  </p>
+                </div>
+                <a
+                  href="/my-tournaments"
+                  className="inline-flex items-center justify-between rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
+                >
+                  <span>Open My Registrations</span>
+                  <span>→</span>
+                </a>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
+                <div className="space-y-1">
+                  <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">
+                    4 · Lobby Discord &amp; Fair Play
+                  </span>
+                  <p className="text-xs font-extrabold text-slate-900">
+                    Chat &amp; Voice Room Support
+                  </p>
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    Someone sitting in your slot? Tell admins live in voice/text chat to kick intruders.
+                  </p>
+                </div>
+                <a
+                  href="/comms"
+                  className="inline-flex items-center justify-between rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
+                >
+                  <span>Open Lobby Comms</span>
+                  <span>→</span>
+                </a>
+              </div>
+            </div>
+          </section>
+
+          {/* ── Filter Tabs, Format Chips & Search Bar ── */}
+          <div className="space-y-2.5 w-full min-w-0">
+            <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between w-full min-w-0">
+              {/* Category Filter Pills with Live Counters */}
+              <div className="flex gap-1.5 p-1 rounded-2xl bg-slate-200/80 overflow-x-auto no-scrollbar min-w-0">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.key}
+                    onClick={() => setFilter(f.key)}
+                    className={`shrink-0 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold transition-all duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
+                      filter === f.key
+                        ? "bg-white text-slate-950 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <span>{f.label}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
+                        filter === f.key
+                          ? "bg-[#0A1128] text-[#FFB800]"
+                          : "bg-slate-300/80 text-slate-700"
+                      }`}
+                    >
+                      {f.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Search Input & Sort */}
+              <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
+                <div className="relative flex-1 min-w-0 sm:w-60">
+                  <svg
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                    />
+                  </svg>
+                  <input
+                    type="text"
+                    placeholder="Search lobby, map, time…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 outline-none focus:border-blue-600 transition-colors shadow-sm min-w-0"
+                  />
+                </div>
+
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as SortMode)}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-700 outline-none focus:border-blue-600 transition-colors shadow-sm shrink-0"
+                >
+                  <option value="soon">Starting Soon</option>
+                  <option value="prize_desc">Prize: High → Low</option>
+                  <option value="fee_asc">Entry: Low → High</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Game & Format Filter Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 font-black px-2.5 py-1 text-[11px]">
+                  <span>🎮</span>
+                  <span>BGMI</span>
+                  <span className="bg-amber-900 text-amber-100 rounded-full px-1.5 text-[10px]">
+                    {kindCounts.all}
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {FORMAT_FILTERS.map((fmt) => (
+                  <button
+                    key={fmt.key}
+                    type="button"
+                    onClick={() => setFormatFilter(fmt.key)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                      formatFilter === fmt.key
+                        ? "bg-[#0A1128] border-[#0A1128] text-white"
+                        : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span>{fmt.label}</span>
+                    {fmt.count > 0 && (
+                      <span className="opacity-80 font-mono text-[10px]">{fmt.count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -1823,6 +2066,42 @@ export default function Home() {
           </section>
 
           {/* ────────────────────────────────────────────────────────────────── */}
+          {/* Section: "Already registered?" Quick Access Card */}
+          {/* ────────────────────────────────────────────────────────────────── */}
+          <section className="pt-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <span className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-lg flex items-center justify-center shrink-0">
+                  🎟️
+                </span>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-slate-900">
+                    Already registered?
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    Enter your WhatsApp number or 12-digit UTR to view your Slot Number &amp; 3-Match IDP.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 w-full sm:w-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setUtrModalOpen(true)}
+                  className="flex-1 sm:flex-none rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold px-4 py-2.5 text-xs sm:text-sm transition-colors cursor-pointer"
+                >
+                  🔍 Lookup by UTR
+                </button>
+                <a
+                  href="/my-tournaments"
+                  className="flex-1 sm:flex-none text-center rounded-xl bg-[#0A1128] hover:bg-slate-800 text-white font-black px-5 py-2.5 text-xs sm:text-sm transition-colors"
+                >
+                  My registrations →
+                </a>
+              </div>
+            </div>
+          </section>
+
+          {/* ────────────────────────────────────────────────────────────────── */}
           {/* Section: "Paid but didn't get room details?" (Reference Screenshot 3) */}
           {/* ────────────────────────────────────────────────────────────────── */}
           <section className="pt-6">
@@ -1912,86 +2191,9 @@ export default function Home() {
       )}
 
       {/* ────────────────────────────────────────────────────────────────────── */}
-      {/* 6. Footer (Deep Midnight Navy with Clean Structure) */}
+      {/* 6. Shared Pre-Footer + 4-Column Explore / Help / Legal Footer */}
       {/* ────────────────────────────────────────────────────────────────────── */}
-      <footer className="bg-[#070E1E] text-slate-400 pt-12 pb-16 border-t border-slate-800 text-xs">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 mb-8">
-          {/* Col 1: Brand */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-1.5 font-black text-base text-white">
-              <span className="text-[#FFB800]">◆</span>
-              <span>{ORG_NAME}</span>
-            </div>
-            <p className="text-slate-400 leading-relaxed">
-              Custom-room tournaments with guaranteed cash prizes. Register your team, pay
-              the entry fee, and get your 3-match room details on WhatsApp.
-            </p>
-          </div>
-
-          {/* Col 2: Quick Links */}
-          <div className="space-y-2.5">
-            <p className="text-white font-bold text-xs uppercase tracking-wider">Quick links</p>
-            <ul className="space-y-1.5">
-              <li>
-                <a href="#tournaments" className="hover:text-white transition-colors">
-                  Open tournaments
-                </a>
-              </li>
-              <li>
-                <a href="/register" className="hover:text-white transition-colors">
-                  Register your team
-                </a>
-              </li>
-              <li>
-                <a href="/my-tournaments" className="hover:text-white transition-colors">
-                  Room ID &amp; Password
-                </a>
-              </li>
-              <li>
-                <button
-                  onClick={() => setUtrModalOpen(true)}
-                  className="hover:text-[#FFB800] transition-colors text-left"
-                >
-                  Paid but no room details?
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          {/* Col 3: Need Help */}
-          <div className="space-y-2.5">
-            <p className="text-white font-bold text-xs uppercase tracking-wider">Need help?</p>
-            <p className="leading-relaxed">
-              Payments are 100% verified UPI.
-              <br />
-              Room details &amp; lobby links are sent on WhatsApp and updated live on the site.
-            </p>
-            <p className="text-white font-semibold pt-1">
-              WhatsApp: +91 {SUPPORT_WHATSAPP}
-            </p>
-          </div>
-
-          {/* Col 4: Platform Rules */}
-          <div className="space-y-2.5">
-            <p className="text-white font-bold text-xs uppercase tracking-wider">Fair Play</p>
-            <p className="leading-relaxed">
-              Mobile devices ONLY. No emulators or tablets permitted. Guaranteed UPI payouts within 30 minutes of final match completion.
-            </p>
-            {isAdmin && (
-              <a href="/admin" className="inline-block text-amber-400 hover:underline font-bold">
-                Admin Panel →
-              </a>
-            )}
-          </div>
-        </div>
-
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-slate-500">
-          <p>© 2026 {ORG_NAME}. All rights reserved.</p>
-          <a href="#" className="hover:text-white transition-colors font-semibold">
-            Back to top ↑
-          </a>
-        </div>
-      </footer>
+      <SiteFooter isAdmin={isAdmin} onOpenUtrModal={() => setUtrModalOpen(true)} />
 
       {/* Floating WhatsApp Support Pill - Positioned on Bottom-Left so it NEVER overlaps AI bot or checkout */}
       <a
