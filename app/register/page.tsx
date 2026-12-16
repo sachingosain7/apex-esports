@@ -2126,27 +2126,32 @@ function RegisterContent() {
   return (
     <div className="min-h-screen bg-[#F4F6FB] flex flex-col">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0A1128] text-white">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
-          <Link href="/" className="flex items-center gap-1.5 font-black text-lg">
-            <span className="text-[#FFB800]">◆</span>
-            <span>{ORG_NAME}</span>
+      <header className="sticky top-0 z-30 border-b border-white/10 upr-glass-nav text-white safe-top">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-3 sm:px-4 py-3 min-w-0">
+          <Link href="/" className="upr-logo-wrap flex items-center gap-2 font-black text-base sm:text-lg min-w-0 shrink">
+            <img
+              src="/uprising-logo.jpg"
+              alt={`${ORG_NAME} Logo`}
+              className="upr-logo-motion w-7 h-7 rounded-lg object-cover border border-amber-400/40 shrink-0"
+            />
+            <span className="upr-logo-brand truncate">{ORG_NAME}</span>
           </Link>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <PlayerNotificationBell />
             <Link
               href="/"
-            onClick={() => {
-              if (order?.order_id && phase === "paying") {
-                supabase.from("registrations").update({ status: "cancelled" }).eq("order_id", order.order_id).then(() => {});
-                supabase.from("orders").update({ status: "cancelled" }).eq("id", order.order_id).then(() => {});
-                try { localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY); } catch {}
-              }
-            }}
-            className="text-xs font-bold text-slate-300 hover:text-white transition-colors"
-          >
-            ← Back to tournaments
-          </Link>
+              onClick={() => {
+                if (order?.order_id && phase === "paying") {
+                  supabase.from("registrations").update({ status: "cancelled" }).eq("order_id", order.order_id).then(() => {});
+                  supabase.from("orders").update({ status: "cancelled" }).eq("id", order.order_id).then(() => {});
+                  try { localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY); } catch {}
+                }
+              }}
+              className="rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-slate-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <span className="sm:hidden">← Lobbies</span>
+              <span className="hidden sm:inline">← Back to tournaments</span>
+            </Link>
           </div>
         </div>
       </header>

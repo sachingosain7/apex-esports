@@ -24,7 +24,8 @@ import {
   updateMessagePinOrDelete,
   uploadChatPhoto,
 } from "@/lib/lobbyComms";
-import { LobbyWebRTCManager, VoiceSignalPayload, sortVoicePeers } from "@/lib/webrtcVoice";
+import { sortVoicePeers } from "@/lib/webrtcVoice";
+import { useGlobalVoice } from "@/components/GlobalVoiceProvider";
 
 export interface DiscordServerItem {
   id: string;
@@ -112,46 +113,42 @@ export function LobbyCommsHub({
   const [unreadGeneral, setUnreadGeneral] = useState(0);
   const [unreadPrivateMap, setUnreadPrivateMap] = useState<Record<string, number>>({});
 
-  // Discord Voice Lounge State (Default = "open" so any verified player joins & talks with 1 tap!)
-  const [voicePolicy, setVoicePolicy] = useState<VoiceRoomPolicy>("open");
+  // Persistent Cross-Site Voice Engine (keeps active voice calls alive across navigation!)
+  const globalVoice = useGlobalVoice();
+  const {
+    inVoiceRoom,
+    activeDirectCall,
+    voicePeers,
+    voicePolicy,
+    myVoiceMuted,
+    myDeafened,
+    myListenOnly,
+    voiceNotice,
+    callElapsedSec,
+    setVoiceNotice,
+    setMinimizedFloat,
+    watchCommsRoom,
+    joinVoiceRoom,
+    leaveVoiceRoom,
+    toggleMic,
+    toggleDeafen,
+    adminVoiceControl,
+    updateVoicePolicy,
+    startDirectCall,
+    endDirectCall,
+  } = globalVoice;
+
   const [hostDndCalls, setHostDndCalls] = useState(false);
   const [voiceRequests, setVoiceRequests] = useState<VoiceCallRequest[]>([]);
-  const [voicePeers, setVoicePeers] = useState<Record<string, VoicePeerState>>({});
-  const [inVoiceRoom, setInVoiceRoom] = useState(false);
-  const [myVoiceMuted, setMyVoiceMuted] = useState(false);
-  const [myDeafened, setMyDeafened] = useState(false);
-  const [myHandRaised, setMyHandRaised] = useState(false);
-  const [myMicGranted, setMyMicGranted] = useState(true);
-  const [myListenOnly, setMyListenOnly] = useState(false);
-  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
-
-  // Active 1-on-1 Permission-Gated Host Call State
-  const [activeDirectCall, setActiveDirectCall] = useState<{
-    requestId: string;
-    remotePeerId: string;
-    remoteLabel: string;
-    startedAt: number;
-    muted: boolean;
-  } | null>(null);
-  const [callElapsedSec, setCallElapsedSec] = useState(0);
 
   // Refs
   const channelRef = useRef<RealtimeChannel | null>(null);
-  const webrtcRef = useRef<LobbyWebRTCManager | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const activeTabRef = useRef(activeTab);
   const selectedPrivateRef = useRef(selectedPrivateSquadId);
   const messagesRef = useRef<LobbyMessage[]>([]);
   const voiceRequestsRef = useRef<VoiceCallRequest[]>([]);
-  const inVoiceRoomRef = useRef(inVoiceRoom);
-  const myVoiceStateRef = useRef({
-    muted: false,
-    micGranted: true,
-    handRaised: false,
-    listenOnly: false,
-    speaking: false,
-  });
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -174,82 +171,40 @@ export function LobbyCommsHub({
   }, [voiceRequests]);
 
   useEffect(() => {
-    inVoiceRoomRef.current = inVoiceRoom;
-  }, [inVoiceRoom]);
-
-  useEffect(() => {
     if (isAdmin && !selectedPrivateSquadId && verifiedSquads.length > 0) {
       setSelectedPrivateSquadId(verifiedSquads[0].registration_id);
     }
   }, [isAdmin, verifiedSquads, selectedPrivateSquadId]);
 
-  useEffect(() => {
-    if (!activeDirectCall) {
-      setCallElapsedSec(0);
-      return;
-    }
-    const timer = setInterval(() => {
-      setCallElapsedSec(Math.floor((Date.now() - activeDirectCall.startedAt) / 1000));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [activeDirectCall]);
-
   // Strict Verified Access Rule
   const hasVerifiedAccess = isAdmin || (isConfirmed && Boolean(registrationId) && Boolean(eventId));
 
-  const syncMyPresence = useCallback(
-    async (overrides?: Partial<typeof myVoiceStateRef.current>, joined?: boolean) => {
-      const ch = channelRef.current;
-      if (!ch) return;
-      const merged = { ...myVoiceStateRef.current, ...overrides };
-      myVoiceStateRef.current = merged;
-
-      const isJoined = joined !== undefined ? joined : inVoiceRoomRef.current;
-      try {
-        await ch.track({
-          peerId: myPeerId,
-          teamName: myDisplayName,
-          slotNumber: isAdmin ? null : slotNumber,
-          role: isAdmin ? "admin" : "captain",
-          inVoice: isJoined,
-          isMuted: merged.muted,
-          hasMicPermission: isAdmin ? true : merged.micGranted,
-          handRaised: merged.handRaised,
-          isSpeaking: merged.speaking,
-          listenOnly: merged.listenOnly,
-          joinedAt: new Date().toISOString(),
-        });
-      } catch {}
-    },
-    [isAdmin, myDisplayName, myPeerId, slotNumber]
-  );
-
-  // Initialize WebRTC Manager
+  // Register room with persistent GlobalVoiceProvider so voice stays connected across all pages
   useEffect(() => {
-    if (!hasVerifiedAccess) return;
-    const manager = new LobbyWebRTCManager(myPeerId, {
-      onLocalSpeaking: (speaking) => {
-        if (myVoiceStateRef.current.speaking !== speaking) {
-          syncMyPresence({ speaking });
-        }
-      },
-      onRemoteSpeaking: (remoteId, speaking) => {
-        setVoicePeers((prev) => {
-          const target = prev[remoteId];
-          if (!target || target.isSpeaking === speaking) return prev;
-          return { ...prev, [remoteId]: { ...target, isSpeaking: speaking } };
-        });
-      },
+    if (!hasVerifiedAccess || !eventId) return;
+    watchCommsRoom({
+      eventId,
+      eventTitle,
+      mode,
+      myPeerId,
+      myDisplayName,
+      slotNumber: isAdmin ? null : slotNumber,
+      registrationId,
     });
-    webrtcRef.current = manager;
-    return () => {
-      manager.destroyAll();
-      webrtcRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventId, myPeerId, hasVerifiedAccess]);
+  }, [
+    eventId,
+    eventTitle,
+    hasVerifiedAccess,
+    isAdmin,
+    mode,
+    myDisplayName,
+    myPeerId,
+    registrationId,
+    slotNumber,
+    watchCommsRoom,
+  ]);
 
-  // Connect Supabase Realtime Channel + Load Messages
+  // Connect Supabase Realtime Text Chat Channel + Load Messages
   useEffect(() => {
     if (!hasVerifiedAccess || !eventId) return;
 
@@ -268,48 +223,10 @@ export function LobbyCommsHub({
     const ch = supabase.channel(`lobby-comms:${eventId}`, {
       config: {
         broadcast: { self: false },
-        presence: { key: myPeerId },
       },
     });
 
     channelRef.current = ch;
-    webrtcRef.current?.setChannel(ch);
-
-    ch.on("presence", { event: "sync" }, () => {
-      const state = ch.presenceState();
-      const nextPeers: Record<string, VoicePeerState> = {};
-
-      Object.values(state).forEach((entries) => {
-        if (!Array.isArray(entries)) return;
-        entries.forEach((raw) => {
-          const p = raw as unknown as VoicePeerState & { inVoice?: boolean };
-          if (p && p.inVoice && p.peerId) {
-            nextPeers[p.peerId] = {
-              peerId: p.peerId,
-              teamName: p.teamName || "Squad",
-              slotNumber: p.slotNumber ?? null,
-              role: p.role || "captain",
-              isMuted: Boolean(p.isMuted),
-              hasMicPermission: Boolean(p.hasMicPermission),
-              handRaised: Boolean(p.handRaised),
-              isSpeaking: Boolean(p.isSpeaking),
-              listenOnly: Boolean(p.listenOnly),
-              joinedAt: p.joinedAt || new Date().toISOString(),
-            };
-          }
-        });
-      });
-
-      setVoicePeers(nextPeers);
-
-      if (inVoiceRoomRef.current && webrtcRef.current) {
-        Object.keys(nextPeers).forEach((remoteId) => {
-          if (remoteId !== myPeerId && myPeerId < remoteId) {
-            webrtcRef.current?.initiateConnection("stage", remoteId).catch(() => {});
-          }
-        });
-      }
-    });
 
     ch.on("broadcast", { event: "chat_message" }, ({ payload }) => {
       const msg = payload as LobbyMessage;
@@ -421,26 +338,13 @@ export function LobbyCommsHub({
           );
         });
       }
-      if (data.voicePolicy) setVoicePolicy(data.voicePolicy);
       if (typeof data.hostDndCalls === "boolean") setHostDndCalls(data.hostDndCalls);
       if (typeof data.isGeneralMuted === "boolean") setIsGeneralMuted(data.isGeneralMuted);
     });
 
     ch.on("broadcast", { event: "voice_policy_update" }, ({ payload }) => {
-      const data = payload as { voicePolicy?: VoiceRoomPolicy; hostDndCalls?: boolean };
-      if (data.voicePolicy) {
-        setVoicePolicy(data.voicePolicy);
-        if (!isAdmin && data.voicePolicy === "open") {
-          setMyMicGranted(true);
-          syncMyPresence({ micGranted: true });
-        } else if (!isAdmin && data.voicePolicy === "locked") {
-          setMyMicGranted(false);
-          setMyVoiceMuted(true);
-          webrtcRef.current?.setMicEnabled(false);
-          syncMyPresence({ micGranted: false, muted: true, speaking: false });
-        }
-      }
-      if (typeof data.hostDndCalls === "boolean") setHostDndCalls(data.hostDndCalls);
+      const data = payload as { hostDndCalls?: boolean };
+      if (typeof data?.hostDndCalls === "boolean") setHostDndCalls(data.hostDndCalls);
     });
 
     ch.on("broadcast", { event: "voice_request_upsert" }, ({ payload }) => {
@@ -463,77 +367,38 @@ export function LobbyCommsHub({
         if (req.status === "approved") {
           playAlertTone("call_granted");
           setVoiceNotice("✅ Host accepted your private call! Connecting audio...");
-          (async () => {
-            const { listenOnly, error } = (await webrtcRef.current?.acquireMicrophone(false)) || {
-              listenOnly: false,
-            };
-            if (error) setVoiceNotice(error);
-            if (!listenOnly) webrtcRef.current?.setMicEnabled(true);
-            setActiveDirectCall({
+          startDirectCall(
+            {
+              eventId,
+              eventTitle,
+              mode,
+              myPeerId,
+              myDisplayName,
+              slotNumber: isAdmin ? null : slotNumber,
+              registrationId,
+            },
+            {
               requestId: req.id,
               remotePeerId: "HOST_ADMIN",
               remoteLabel: "👑 HOST / OWNER",
               startedAt: Date.now(),
-              muted: listenOnly,
-            });
-            await webrtcRef.current?.initiateConnection("direct", "HOST_ADMIN");
-          })();
+            }
+          );
         } else if (req.status === "declined") {
           setVoiceNotice(req.host_note || "Host is busy right now — please send your message or screenshot in chat.");
         } else if (req.status === "ended") {
-          webrtcRef.current?.closeScope("direct");
-          setActiveDirectCall(null);
+          endDirectCall();
           setVoiceNotice("Private voice call ended.");
         }
       }
 
       if (isAdmin && req.status === "ended") {
-        webrtcRef.current?.closeScope("direct");
-        setActiveDirectCall(null);
+        endDirectCall();
       }
-    });
-
-    ch.on("broadcast", { event: "voice_control" }, ({ payload }) => {
-      const ctrl = payload as {
-        action: "grant_mic" | "revoke_mic" | "force_mute" | "kick_voice";
-        targetPeerId: string;
-      };
-      if (!ctrl || ctrl.targetPeerId !== myPeerId) return;
-
-      if (ctrl.action === "grant_mic") {
-        playAlertTone("call_granted");
-        setMyMicGranted(true);
-        setMyHandRaised(false);
-        setMyVoiceMuted(false);
-        webrtcRef.current?.setMicEnabled(true);
-        setVoiceNotice("🎤 Host unmuted you! You can talk now.");
-        syncMyPresence({ micGranted: true, handRaised: false, muted: false });
-      } else if (ctrl.action === "revoke_mic" || ctrl.action === "force_mute") {
-        setMyMicGranted(ctrl.action === "revoke_mic" ? false : myVoiceStateRef.current.micGranted);
-        setMyVoiceMuted(true);
-        webrtcRef.current?.setMicEnabled(false);
-        setVoiceNotice("🔇 Host muted your mic.");
-        syncMyPresence({
-          micGranted: ctrl.action === "revoke_mic" ? false : myVoiceStateRef.current.micGranted,
-          muted: true,
-          speaking: false,
-        });
-      } else if (ctrl.action === "kick_voice") {
-        webrtcRef.current?.closeScope("stage");
-        setInVoiceRoom(false);
-        setMyVoiceMuted(true);
-        setVoiceNotice("👢 Host disconnected you from Voice Lounge.");
-        syncMyPresence({ muted: true, speaking: false, handRaised: false }, false);
-      }
-    });
-
-    ch.on("broadcast", { event: "voice_signal" }, ({ payload }) => {
-      webrtcRef.current?.handleSignal(payload as VoiceSignalPayload).catch(() => {});
     });
 
     ch.subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
-        await syncMyPresence({}, false);
         ch.send({
           type: "broadcast",
           event: "history_sync_request",
@@ -544,7 +409,7 @@ export function LobbyCommsHub({
 
     return () => {
       cancelled = true;
-      webrtcRef.current?.destroyAll();
+      // Leave persistent voice connections untouched inside GlobalVoiceProvider when navigating away!
       ch.unsubscribe();
       channelRef.current = null;
     };
@@ -689,85 +554,41 @@ export function LobbyCommsHub({
     });
   };
 
-  // ── 1-Click Discord Voice Lounge Join ──
+  // ── 1-Click Persistent Discord Voice Lounge Join ──
   const handleJoinVoiceRoom = async () => {
-    setVoiceNotice(null);
-    const canSpeak = isAdmin || voicePolicy === "open";
-    const startMuted = !canSpeak;
-
-    const res = await webrtcRef.current?.acquireMicrophone(startMuted);
-    const listenOnly = Boolean(res?.listenOnly);
-    if (res?.error) setVoiceNotice(res.error);
-
-    setMyListenOnly(listenOnly);
-    setMyMicGranted(canSpeak && !listenOnly);
-    setMyVoiceMuted(startMuted || listenOnly);
-    setInVoiceRoom(true);
-    inVoiceRoomRef.current = true;
-    playAlertTone("join");
-
-    await syncMyPresence(
-      {
-        muted: startMuted || listenOnly,
-        micGranted: canSpeak && !listenOnly,
-        handRaised: false,
-        listenOnly,
-      },
-      true
-    );
-
-    Object.keys(voicePeers).forEach((remoteId) => {
-      if (remoteId !== myPeerId && myPeerId < remoteId) {
-        webrtcRef.current?.initiateConnection("stage", remoteId).catch(() => {});
-      }
+    await joinVoiceRoom({
+      eventId,
+      eventTitle,
+      mode,
+      myPeerId,
+      myDisplayName,
+      slotNumber: isAdmin ? null : slotNumber,
+      registrationId,
     });
   };
 
   const handleLeaveVoiceRoom = async () => {
-    webrtcRef.current?.closeScope("stage");
-    setInVoiceRoom(false);
-    inVoiceRoomRef.current = false;
-    setMyVoiceMuted(false);
-    setMyHandRaised(false);
-    await syncMyPresence({ muted: true, handRaised: false, speaking: false }, false);
+    await leaveVoiceRoom();
   };
 
   const handleToggleMic = async () => {
-    if (myListenOnly) {
-      setVoiceNotice("Allow microphone in your browser settings to speak.");
-      return;
-    }
-    if (!isAdmin && voicePolicy === "locked") {
-      setVoiceNotice("🔒 Voice Lounge is locked to Host Announcements Only.");
-      return;
-    }
-    const nextMuted = !myVoiceMuted;
-    setMyVoiceMuted(nextMuted);
-    webrtcRef.current?.setMicEnabled(!nextMuted);
-    await syncMyPresence({ muted: nextMuted, speaking: false });
+    await toggleMic();
   };
 
   const handleToggleDeafen = () => {
-    const next = !myDeafened;
-    setMyDeafened(next);
-    webrtcRef.current?.setDeafened(next);
+    toggleDeafen();
   };
 
   const handleAdminVoiceControl = async (
     action: "grant_mic" | "revoke_mic" | "force_mute" | "kick_voice",
     targetPeerId: string
   ) => {
-    if (!isAdmin) return;
-    await channelRef.current?.send({
-      type: "broadcast",
-      event: "voice_control",
-      payload: { action, targetPeerId },
-    });
+    await adminVoiceControl(action, targetPeerId);
   };
 
   const handleUpdateVoicePolicy = async (policy: VoiceRoomPolicy) => {
     if (!isAdmin) return;
-    setVoicePolicy(policy);
+    await updateVoicePolicy(policy);
     await channelRef.current?.send({
       type: "broadcast",
       event: "voice_policy_update",
@@ -872,27 +693,32 @@ export function LobbyCommsHub({
     await persistVoiceRequest(updated);
 
     if (decision === "approved" && isAdmin) {
-      const res = await webrtcRef.current?.acquireMicrophone(false);
-      if (res?.error) setVoiceNotice(res.error);
-      if (!res?.listenOnly) webrtcRef.current?.setMicEnabled(true);
-      setActiveDirectCall({
-        requestId: req.id,
-        remotePeerId: req.registration_id,
-        remoteLabel: `${req.team_name}${req.slot_number ? ` (Slot #${req.slot_number})` : ""}`,
-        startedAt: Date.now(),
-        muted: Boolean(res?.listenOnly),
-      });
+      await startDirectCall(
+        {
+          eventId,
+          eventTitle,
+          mode,
+          myPeerId,
+          myDisplayName,
+          slotNumber: null,
+          registrationId,
+        },
+        {
+          requestId: req.id,
+          remotePeerId: req.registration_id,
+          remoteLabel: `${req.team_name}${req.slot_number ? ` (Slot #${req.slot_number})` : ""}`,
+          startedAt: Date.now(),
+        }
+      );
     } else if (decision === "ended") {
-      webrtcRef.current?.closeScope("direct");
-      setActiveDirectCall(null);
+      await endDirectCall();
     }
   };
 
   const handleEndDirectCall = async () => {
     if (!activeDirectCall) return;
     const req = voiceRequests.find((r) => r.id === activeDirectCall.requestId);
-    webrtcRef.current?.closeScope("direct");
-    setActiveDirectCall(null);
+    await endDirectCall();
     if (req) await handleRespondToCallRequest(req, "ended", "Call ended");
   };
 
@@ -1314,14 +1140,10 @@ export function LobbyCommsHub({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  const next = !activeDirectCall.muted;
-                  webrtcRef.current?.setMicEnabled(!next);
-                  setActiveDirectCall({ ...activeDirectCall, muted: next });
-                }}
+                onClick={handleToggleMic}
                 className="px-2.5 py-1 rounded-lg bg-black/25 text-xs font-black cursor-pointer"
               >
-                {activeDirectCall.muted ? "🔇 Unmute" : "🎤 Mute"}
+                {myVoiceMuted ? "🔇 Unmute" : "🎤 Mute"}
               </button>
               <button
                 type="button"
@@ -1763,14 +1585,25 @@ export function LobbyCommsHub({
                     <span>Join Voice Chat</span>
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleLeaveVoiceRoom}
-                    className="px-4 py-2.5 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white cursor-pointer flex items-center gap-1.5"
-                  >
-                    <span>📵</span>
-                    <span>Disconnect</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setMinimizedFloat(true)}
+                      className="px-3.5 py-2.5 rounded-xl text-xs font-black bg-[#5865F2] hover:bg-[#4752C4] text-white cursor-pointer flex items-center gap-1.5"
+                      title="Keep call running in floating mini-window while browsing other pages"
+                    >
+                      <span>📌</span>
+                      <span>Float Window</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleLeaveVoiceRoom}
+                      className="px-4 py-2.5 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white cursor-pointer flex items-center gap-1.5"
+                    >
+                      <span>📵</span>
+                      <span>Disconnect</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>

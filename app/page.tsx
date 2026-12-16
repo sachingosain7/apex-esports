@@ -1329,9 +1329,9 @@ export default function Home() {
   return (
     <div id="top" className="min-h-screen bg-[#0A1128] text-slate-900 flex flex-col w-full max-w-full overflow-x-hidden">
       {/* ────────────────────────────────────────────────────────────────────── */}
-      {/* 1. Header / Navbar (Deep Midnight Navy) */}
+      {/* 1. Header / Navbar (2026 Obsidian Glass Header) */}
       {/* ────────────────────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0A1128]/95 backdrop-blur-md text-white w-full">
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] upr-glass-nav text-white w-full safe-top">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-3 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4 w-full">
           {/* Brand Logo */}
           <a href="/" className="upr-logo-wrap flex items-center gap-2 text-base sm:text-xl font-black tracking-tight shrink min-w-0">
@@ -1665,64 +1665,125 @@ export default function Home() {
       )}
 
       {/* ────────────────────────────────────────────────────────────────────── */}
-      {/* 3. Hero Section (Deep Navy with High-Energy Esports Headline) */}
+      {/* 3. Hero Section (2026 Obsidian Mesh + Live Telemetry HUD) */}
       {/* ────────────────────────────────────────────────────────────────────── */}
-      <section className="bg-[#0A1128] text-white pt-8 pb-12 sm:pt-16 sm:pb-20 relative overflow-hidden hero-grid">
+      <section className="upr-mesh-hero text-white pt-8 pb-10 sm:pt-14 sm:pb-16 relative overflow-hidden">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 relative z-10">
           <div className="max-w-3xl">
             {/* Live Squads locked pill */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3.5 py-1 text-xs sm:text-sm font-bold text-[#FFB800] mb-4">
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/10 px-3.5 py-1 text-[11px] sm:text-sm font-bold text-[#FFB800] mb-4 backdrop-blur-xs">
               <span className="w-2 h-2 rounded-full bg-[#FFB800] glow-pulse shrink-0" />
-              <span>
+              <span className="upr-tabular">
                 {totalLocked > 0
                   ? `${totalLocked} squads already locked in today`
                   : "Daily Scrims & Tournaments Live"}
               </span>
             </div>
 
-            {/* Headline matching Savage reference */}
-            <h1 className="text-3xl sm:text-6xl font-black tracking-tight leading-[1.1] text-white">
+            {/* Fluid 2026 Display Headline (scales seamlessly across 360px phones -> desktop) */}
+            <h1 className="upr-fluid-h1 font-black text-white">
               <span className="upr-pop-text">Pick a match.</span>
               <br />
               <span className="upr-pop-text text-[#FFB800]">Lock your squad.</span>
             </h1>
 
-            <p className="mt-4 text-sm sm:text-lg text-slate-300 leading-relaxed max-w-2xl font-normal">
-              Custom-room 3-match tournaments and daily leagues with guaranteed cash prizes.
-              Register your team, pay the entry fee via instant UPI QR, and we provide your
-              individual lobby WhatsApp group &amp; 3-Match IDP live.
+            <p className="mt-4 text-xs sm:text-base md:text-lg text-slate-300 leading-relaxed max-w-2xl font-normal">
+              Built for underdog BGMI squads. Register your roster, pay via instant UPI QR, receive
+              automatic 3-Match IDPs in Gmail &amp; web, and coordinate in live voice comms.
             </p>
 
             {/* CTAs */}
-            <div className="mt-6 sm:mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-6 sm:mt-8 flex flex-wrap items-center gap-2.5 sm:gap-3">
               <a
                 href="#tournaments"
-                className="upr-shine rounded-full bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-6 sm:px-7 py-3 text-sm sm:text-base transition-all shadow-lg shadow-amber-500/20"
+                className="upr-shine rounded-full bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-5 sm:px-7 py-2.5 sm:py-3 text-xs sm:text-base transition-all shadow-lg shadow-amber-500/20"
               >
                 See tournaments
               </a>
               <a
                 href="#leagues"
-                className="upr-shine rounded-full bg-white/10 hover:bg-white/15 text-white font-bold px-6 py-3 text-sm sm:text-base border border-white/20 transition-all"
+                className="upr-shine rounded-full bg-white/10 hover:bg-white/15 text-white font-bold px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-base border border-white/20 transition-all"
               >
                 See leagues
               </a>
               <button
                 type="button"
                 onClick={() => setUtrModalOpen(true)}
-                className="upr-shine rounded-full bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-bold px-5 py-3 text-xs sm:text-sm border border-blue-500/40 transition-all flex items-center gap-1.5 cursor-pointer"
+                className="upr-shine rounded-full bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-bold px-4 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm border border-blue-500/40 transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <span>🔍</span>
                 <span>Paid? Get Room Details</span>
               </button>
               <a
                 href="/how-it-works"
-                className="upr-shine rounded-full bg-white/5 hover:bg-white/15 text-slate-200 font-bold px-5 py-3 text-xs sm:text-sm border border-white/15 transition-all flex items-center gap-1.5"
+                className="upr-shine rounded-full bg-white/5 hover:bg-white/15 text-slate-200 font-bold px-4 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm border border-white/15 transition-all flex items-center gap-1.5"
               >
                 <span>⚡</span>
                 <span>How it works</span>
               </a>
             </div>
+          </div>
+
+          {/* 2026 Live Telemetry Bar (Adapts cleanly: 2 cols on mobile, 4 cols on tablet/PC) */}
+          <div className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="upr-pop-subcard rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-md px-3.5 py-3 flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 text-[#FFB800] flex items-center justify-center text-base shrink-0">
+                🎮
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm sm:text-base font-black text-white upr-tabular truncate">
+                  {kindCounts.all} Lobbies
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-slate-400 truncate">
+                  Open &amp; upcoming
+                </p>
+              </div>
+            </div>
+
+            <div className="upr-pop-subcard rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-md px-3.5 py-3 flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-emerald-400/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center text-base shrink-0">
+                ⚡
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm sm:text-base font-black text-white upr-tabular truncate">
+                  30-Min UPI
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-slate-400 truncate">
+                  Verified prize payouts
+                </p>
+              </div>
+            </div>
+
+            <div className="upr-pop-subcard rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-md px-3.5 py-3 flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-sky-400/15 border border-sky-400/30 text-sky-300 flex items-center justify-center text-base shrink-0">
+                📧
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm sm:text-base font-black text-white truncate">
+                  Gmail + Web IDP
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-slate-400 truncate">
+                  Auto 3-match drop
+                </p>
+              </div>
+            </div>
+
+            <a
+              href="/comms"
+              className="upr-pop-subcard rounded-2xl border border-[#5865F2]/40 bg-[#5865F2]/15 backdrop-blur-md px-3.5 py-3 flex items-center gap-3 min-w-0 hover:bg-[#5865F2]/25 transition-colors"
+            >
+              <span className="w-9 h-9 rounded-xl bg-[#5865F2] text-white flex items-center justify-center text-base shrink-0">
+                🎙️
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm sm:text-base font-black text-white truncate">
+                  Live Voice PiP
+                </p>
+                <p className="text-[10px] sm:text-[11px] text-indigo-200 truncate">
+                  Floats across pages →
+                </p>
+              </div>
+            </a>
           </div>
         </div>
       </section>

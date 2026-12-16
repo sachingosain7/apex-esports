@@ -252,8 +252,8 @@ export function AISupportBot() {
     setPosition(null);
   };
 
-  // Do not render the customer support floating bot inside the admin dashboard
-  if (pathname?.startsWith("/admin")) {
+  // Do not render the customer support floating bot inside admin or active Discord comms chat
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/comms")) {
     return null;
   }
 

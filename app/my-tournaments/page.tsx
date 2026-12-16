@@ -643,36 +643,50 @@ export default function MyTournamentsPage() {
 
   return (
     <div className="min-h-screen bg-[#F4F6FB] flex flex-col text-slate-900 pb-20">
-      {/* ── Navbar ── */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0A1128] text-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 sm:px-6 py-3.5">
-          <Link href="/" className="flex items-center gap-1.5 font-black text-lg">
-            <span className="text-[#FFB800]">◆</span>
-            <span>{ORG_NAME}</span>
+      {/* ── Navbar (2026 Mobile-Safe Glass Header — zero overlapping words) ── */}
+      <header className="sticky top-0 z-30 border-b border-white/10 upr-glass-nav text-white w-full safe-top">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 sm:px-6 py-3 min-w-0">
+          <Link href="/" className="upr-logo-wrap flex items-center gap-2 font-black text-sm sm:text-lg min-w-0 shrink">
+            <img
+              src="/uprising-logo.jpg"
+              alt={`${ORG_NAME} Logo`}
+              className="upr-logo-motion w-7 h-7 rounded-lg object-cover border border-amber-400/40 shrink-0"
+            />
+            <span className="upr-logo-brand truncate">{ORG_NAME}</span>
           </Link>
 
-          <nav className="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm font-semibold">
+          <nav className="flex items-center gap-1.5 sm:gap-3 text-xs sm:text-sm font-semibold shrink-0">
             <PlayerNotificationBell />
             <button
               type="button"
               onClick={() => setPointsModalOpen(true)}
-              className="rounded-lg border border-blue-400/40 bg-blue-500/20 hover:bg-blue-500/30 text-blue-200 px-3 py-1 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="upr-shine rounded-lg border border-blue-400/40 bg-blue-500/20 hover:bg-blue-500/30 text-blue-200 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 cursor-pointer shadow-xs shrink-0 whitespace-nowrap"
               title="View Live Standings & Points Table"
             >
               <span>📊</span>
-              <span>Points Table</span>
+              <span className="hidden xs:inline">Points Table</span>
             </button>
-            <Link href="/" className="text-slate-300 hover:text-white transition-colors">
+            <Link
+              href="/"
+              className="rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 px-2.5 py-1.5 text-[11px] sm:text-xs text-slate-200 hover:text-white transition-colors shrink-0 whitespace-nowrap"
+            >
               Home
             </Link>
             {userEmail ? (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <Link
                   href="/profile"
-                  className="rounded-full border border-white/20 bg-white/10 hover:bg-white/20 px-3 py-1 text-xs text-white truncate max-w-[130px] sm:max-w-[180px] transition-colors"
-                  title="View your profile"
+                  className="hidden sm:inline-block rounded-full border border-white/20 bg-white/10 hover:bg-white/20 px-3 py-1 text-xs text-white truncate max-w-[140px] transition-colors"
+                  title={userEmail}
                 >
                   {userEmail}
+                </Link>
+                <Link
+                  href="/profile"
+                  className="sm:hidden rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white"
+                  title={userEmail}
+                >
+                  👤
                 </Link>
                 <button
                   type="button"
@@ -680,7 +694,7 @@ export default function MyTournamentsPage() {
                     await supabase.auth.signOut();
                     window.location.reload();
                   }}
-                  className="text-xs text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  className="text-[11px] sm:text-xs text-rose-300 hover:text-white font-bold px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                   title="Sign out"
                 >
                   Sign Out
@@ -689,7 +703,7 @@ export default function MyTournamentsPage() {
             ) : (
               <Link
                 href="/login"
-                className="rounded-lg bg-[#FFB800] hover:bg-[#F59E0B] px-3.5 py-1 text-xs font-black text-slate-950"
+                className="upr-shine rounded-lg bg-[#FFB800] hover:bg-[#F59E0B] px-3 py-1.5 text-[11px] sm:text-xs font-black text-slate-950 shrink-0 whitespace-nowrap"
               >
                 Sign In
               </Link>

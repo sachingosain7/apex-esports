@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ORG_NAME, ORG_TAGLINE, SITE_URL } from "@/lib/config";
 import { AISupportBot } from "@/components/AISupportBot";
+import { GlobalVoiceProvider } from "@/components/GlobalVoiceProvider";
 
 export const viewport: Viewport = {
   themeColor: "#0A1128",
@@ -75,8 +76,10 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col bg-[#0A1128] text-slate-100 w-full max-w-full overflow-x-hidden">
-        {children}
-        <AISupportBot />
+        <GlobalVoiceProvider>
+          {children}
+          <AISupportBot />
+        </GlobalVoiceProvider>
       </body>
     </html>
   );
