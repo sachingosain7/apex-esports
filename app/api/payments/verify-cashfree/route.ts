@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { finalizeConfirmedCashfreeOrder, getCashfreeConfig } from "@/lib/cashfreeServer";
+import {
+  finalizeConfirmedCashfreeOrder,
+  getCashfreeConfig,
+  mutateUserWallet,
+} from "@/lib/cashfreeServer";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,26 +17,34 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const cfOrderId = String(body?.cfOrderId || "").trim();
-    const supabaseOrderId = String(
-      body?.orderId || (cfOrderId.startsWith("upr_") ? cfOrderId.slice(4) : cfOrderId)
-    ).trim();
-
-    if (!cfOrderId || !supabaseOrderId) {
-      return NextResponse.json({ success: false, message: "Missing order IDs" }, { status: 400 });
+    if (!cfOrderId) {
+      return NextResponse.json({ success: false, message: "Missing cfOrderId" }, { status: 400 });
     }
 
-    // Verify order status directly with Cashfree REST API server-to-server
-    const res = await fetch(`${cfg.baseUrl}/orders/${encodeURIComponent(cfOrderId)}/payments`, {
-      method: "GET",
-      headers: {
-        "x-api-version": "2023-08-01",
-        "x-client-id": cfg.clientId,
-        "x-client-secret": cfg.clientSecret,
-      },
-    });
+    // 1. Fetch authoritative order details & tags from Cashfree server-to-server
+    const [orderRes, payRes] = await Promise.all([
+      fetch(`${cfg.baseUrl}/orders/${encodeURIComponent(cfOrderId)}`, {
+        method: "GET",
+        headers: {
+          "x-api-version": "2023-08-01",
+          "x-client-id": cfg.clientId,
+          "x-client-secret": cfg.clientSecret,
+        },
+      }),
+      fetch(`${cfg.baseUrl}/orders/${encodeURIComponent(cfOrderId)}/payments`, {
+        method: "GET",
+        headers: {
+          "x-api-version": "2023-08-01",
+          "x-client-id": cfg.clientId,
+          "x-client-secret": cfg.clientSecret,
+        },
+      }),
+    ]);
 
-    const payments = await res.json();
-    if (!res.ok || !Array.isArray(payments)) {
+    const orderJson = await orderRes.json().catch(() => ({}));
+    const payments = await payRes.json().catch(() => []);
+
+    if (!payRes.ok || !Array.isArray(payments)) {
       return NextResponse.json(
         { success: false, paid: false, message: "Could not verify payment with Cashfree" },
         { status: 400 }
@@ -51,8 +63,46 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const amountPaise = Math.round(Number(paidTx.payment_amount || 0) * 100);
+    const amountPaise = Math.round(Number(paidTx.payment_amount || orderJson?.order_amount || 0) * 100);
     const referenceId = String(paidTx.bank_reference || paidTx.cf_payment_id || cfOrderId);
+    const tags = (orderJson?.order_tags || {}) as Record<string, string>;
+    const isWalletRecharge = cfOrderId.startsWith("wal_") || tags.kind === "wallet_recharge";
+
+    if (isWalletRecharge) {
+      const walletKey = tags.wallet_key || String(body?.walletKey || "");
+      if (!walletKey) {
+        return NextResponse.json(
+          { success: false, paid: true, message: "Missing walletKey for recharge credit" },
+          { status: 400 }
+        );
+      }
+
+      const res = await mutateUserWallet({
+        walletKey,
+        userId: tags.user_id || null,
+        email: tags.email || null,
+        whatsapp: tags.whatsapp || null,
+        deltaPaise: amountPaise,
+        kind: "recharge",
+        reference: cfOrderId,
+        note: `Wallet recharge via Cashfree (${referenceId})`,
+      });
+
+      return NextResponse.json({
+        success: true,
+        paid: true,
+        kind: "wallet_recharge",
+        utr: referenceId,
+        balancePaise: res.balancePaise,
+        message: "Wallet recharged & credited automatically!",
+      });
+    }
+
+    const supabaseOrderId = String(
+      body?.orderId ||
+        tags.supabase_order_id ||
+        (cfOrderId.startsWith("upr_") ? cfOrderId.slice(4) : cfOrderId)
+    ).trim();
 
     await finalizeConfirmedCashfreeOrder({
       supabaseOrderId,
@@ -64,8 +114,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       paid: true,
+      kind: "lobby_booking",
       utr: referenceId,
-      message: "Payment verified & slot confirmed!",
+      message: "Payment verified server-to-server & slot confirmed!",
     });
   } catch (err) {
     console.error("Verify Cashfree error:", err);

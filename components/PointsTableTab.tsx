@@ -29,11 +29,30 @@ export function getBgmiPlacePoints(rank: number): number {
   }
 }
 
+export const RESTRICTED_ITEMS_LIST = [
+  "Emulator / iPad / Tablet",
+  "Self-Aid / Medkit Glitch",
+  "Shop / Coin Abuse",
+  "Panzerfaust / Launcher",
+  "Flare Gun / BRDM",
+  "Restricted Utility / Heal",
+  "Teaming / Cross-Teaming",
+  "Third-Party Hack / ESP / Config",
+  "Unauthorized Roster / Proxy",
+  "Wrong Slot / Late Drop",
+] as const;
+
 export type TeamMatchScore = {
   slotNumber?: number; // BGMI standard competitive slots 5 to 25
   teamName: string;
   rank: number; // 1-20
   kills: number;
+  penaltyPoints?: number; // Negative deduction points (stored as positive integer, subtracted)
+  penaltyReason?: string;
+  restrictedItems?: string[]; // Restricted items/violations flagged by admin
+  bonusPoints?: number; // Extra compensation points awarded (e.g. ruined match by rule breaker)
+  bonusReason?: string;
+  disqualified?: boolean; // Full match/lobby DQ
 };
 
 export type MatchData = {
@@ -50,6 +69,12 @@ export type OverallTeamStanding = {
   wwcd: number;
   placementPoints: number;
   killPoints: number;
+  penaltyPoints: number;
+  bonusPoints: number;
+  disqualified: boolean;
+  restrictedItems: string[];
+  penaltyReasons: string[];
+  bonusReasons: string[];
   totalPoints: number;
 };
 
@@ -354,13 +379,44 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
   const handleUpdateScore = (index: number, field: "rank" | "kills" | "teamName" | "slotNumber", val: string | number) => {
     const copy = [...currentScores];
     if (field === "teamName") {
-      copy[index].teamName = String(val);
+      copy[index] = { ...copy[index], teamName: String(val) };
     } else if (field === "slotNumber") {
-      copy[index].slotNumber = Math.max(5, Math.min(25, Number(val) || 5));
+      copy[index] = { ...copy[index], slotNumber: Math.max(5, Math.min(25, Number(val) || 5)) };
     } else {
-      copy[index][field] = Math.max(0, Number(val) || 0);
+      copy[index] = { ...copy[index], [field]: Math.max(0, Number(val) || 0) };
     }
     setCurrentScores(copy);
+  };
+
+  const [adjustingIndex, setAdjustingIndex] = useState<number | null>(null);
+  const [customRestrictedInput, setCustomRestrictedInput] = useState("");
+
+  const handlePatchScore = (index: number, patch: Partial<TeamMatchScore>) => {
+    const copy = [...currentScores];
+    copy[index] = { ...copy[index], ...patch };
+    setCurrentScores(copy);
+  };
+
+  const handleToggleRestrictedItem = (index: number, item: string) => {
+    const row = currentScores[index];
+    if (!row) return;
+    const current = Array.isArray(row.restrictedItems) ? row.restrictedItems : [];
+    const next = current.includes(item)
+      ? current.filter((x) => x !== item)
+      : [...current, item];
+    handlePatchScore(index, { restrictedItems: next });
+  };
+
+  const handleAddCustomRestrictedItem = (index: number) => {
+    const clean = customRestrictedInput.trim();
+    if (!clean) return;
+    const row = currentScores[index];
+    if (!row) return;
+    const current = Array.isArray(row.restrictedItems) ? row.restrictedItems : [];
+    if (!current.includes(clean)) {
+      handlePatchScore(index, { restrictedItems: [...current, clean] });
+    }
+    setCustomRestrictedInput("");
   };
 
   const handleAddSquad = () => {
@@ -375,11 +431,12 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
   };
 
   const handleRemoveSquad = (index: number) => {
+    if (adjustingIndex === index) setAdjustingIndex(null);
     const copy = currentScores.filter((_, i) => i !== index);
     setCurrentScores(copy);
   };
 
-  // Compute Overall Standings across all 3 matches
+  // Compute Overall Standings across all 3 matches (including negative penalties, restricted-item DQ & victim compensation)
   const overallStandings: OverallTeamStanding[] = useMemo(() => {
     const teamMap: Record<
       string,
@@ -389,11 +446,17 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
         wwcd: number;
         placementPoints: number;
         killPoints: number;
+        penaltyPoints: number;
+        bonusPoints: number;
+        disqualified: boolean;
+        restrictedItems: string[];
+        penaltyReasons: string[];
+        bonusReasons: string[];
         totalPoints: number;
       }
     > = {};
 
-    const processMatch = (scores: TeamMatchScore[]) => {
+    const processMatch = (scores: TeamMatchScore[], matchLabel: string) => {
       for (const s of scores) {
         const name = s.teamName.trim();
         if (!name) continue;
@@ -404,31 +467,61 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
             wwcd: 0,
             placementPoints: 0,
             killPoints: 0,
+            penaltyPoints: 0,
+            bonusPoints: 0,
+            disqualified: false,
+            restrictedItems: [],
+            penaltyReasons: [],
+            bonusReasons: [],
             totalPoints: 0,
           };
         }
-        const placePts = getBgmiPlacePoints(s.rank);
-        const killPts = s.kills || 0;
+        const isDq = Boolean(s.disqualified);
+        const placePts = isDq ? 0 : getBgmiPlacePoints(s.rank);
+        const killPts = isDq ? 0 : Math.max(0, s.kills || 0);
+        const penPts = Math.max(0, Number(s.penaltyPoints) || 0);
+        const bonPts = Math.max(0, Number(s.bonusPoints) || 0);
+
         teamMap[name].matchesPlayed += 1;
-        if (s.rank === 1) teamMap[name].wwcd += 1;
+        if (!isDq && s.rank === 1) teamMap[name].wwcd += 1;
         teamMap[name].placementPoints += placePts;
         teamMap[name].killPoints += killPts;
-        teamMap[name].totalPoints += placePts + killPts;
+        teamMap[name].penaltyPoints += penPts;
+        teamMap[name].bonusPoints += bonPts;
+        if (isDq) teamMap[name].disqualified = true;
+
+        if (Array.isArray(s.restrictedItems)) {
+          for (const item of s.restrictedItems) {
+            if (item && !teamMap[name].restrictedItems.includes(item)) {
+              teamMap[name].restrictedItems.push(item);
+            }
+          }
+        }
+        if (s.penaltyReason?.trim()) {
+          teamMap[name].penaltyReasons.push(`${matchLabel}: ${s.penaltyReason.trim()}`);
+        }
+        if (s.bonusReason?.trim()) {
+          teamMap[name].bonusReasons.push(`${matchLabel}: ${s.bonusReason.trim()}`);
+        }
+
+        teamMap[name].totalPoints += placePts + killPts - penPts + bonPts;
       }
     };
 
-    processMatch(match1Scores);
-    processMatch(match2Scores);
-    processMatch(match3Scores);
+    processMatch(match1Scores, "M1");
+    processMatch(match2Scores, "M2");
+    processMatch(match3Scores, "M3");
 
     const list: OverallTeamStanding[] = Object.keys(teamMap).map((teamName) => ({
       rank: 1,
       teamName,
       ...teamMap[teamName],
+      totalPoints: teamMap[teamName].disqualified ? -teamMap[teamName].penaltyPoints : teamMap[teamName].totalPoints,
     }));
 
-    // Sort: Total Points desc ➔ WWCD desc ➔ Placement Pts desc ➔ Kill Pts desc
+    // Sort: Non-DQ first ➔ Total Points desc ➔ WWCD desc ➔ Placement Pts desc ➔ Kill Pts desc
     list.sort((a, b) => {
+      if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
       if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
       if (b.wwcd !== a.wwcd) return b.wwcd - a.wwcd;
       if (b.placementPoints !== a.placementPoints) return b.placementPoints - a.placementPoints;
@@ -1457,16 +1550,21 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                       <th className="py-3 px-3 text-center">WWCD 🍗</th>
                       <th className="py-3 px-3 text-right">Place Pts</th>
                       <th className="py-3 px-3 text-right">Kill Pts</th>
+                      <th className="py-3 px-3 text-center">Pen / Comp</th>
                       <th className="py-3 px-3 text-right font-black text-blue-700">Total Points</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
                     {overallStandings.map((s) => {
+                      const hasViolations = s.disqualified || s.penaltyPoints > 0 || s.restrictedItems.length > 0;
+                      const hasBonus = s.bonusPoints > 0;
                       return (
                         <tr
                           key={s.teamName}
                           className={`hover:bg-slate-50/80 transition-colors ${
-                            s.rank === 1
+                            s.disqualified
+                              ? "bg-red-50/60"
+                              : s.rank === 1
                               ? "bg-amber-50/40 font-bold"
                               : s.rank === 2
                               ? "bg-slate-50/60"
@@ -1478,7 +1576,9 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                           <td className="py-3 px-3 whitespace-nowrap">
                             <span
                               className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-xs font-black ${
-                                s.rank === 1
+                                s.disqualified
+                                  ? "bg-red-600 text-white"
+                                  : s.rank === 1
                                   ? "bg-amber-400 text-slate-950 shadow-xs"
                                   : s.rank === 2
                                   ? "bg-slate-300 text-slate-900"
@@ -1487,7 +1587,7 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                                   : "text-slate-500 font-mono"
                               }`}
                             >
-                              {s.rank}
+                              {s.disqualified ? "DQ" : s.rank}
                             </span>
                           </td>
                           <td className="py-3 px-3">
@@ -1495,12 +1595,39 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                               Slot {s.slotNumber || "-"}
                             </span>
                           </td>
-                          <td className="py-3 px-3 font-black text-slate-900 whitespace-nowrap">
-                            {s.teamName}
-                            {s.wwcd > 0 && (
-                              <span className="ml-2 inline-flex items-center text-[10px] font-bold text-amber-600 bg-amber-100 border border-amber-300 px-1.5 py-0.2 rounded-full">
-                                🍗 {s.wwcd} WWCD
-                              </span>
+                          <td className="py-3 px-3 font-black text-slate-900">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={s.disqualified ? "line-through text-red-700" : ""}>{s.teamName}</span>
+                              {s.wwcd > 0 && (
+                                <span className="inline-flex items-center text-[10px] font-bold text-amber-600 bg-amber-100 border border-amber-300 px-1.5 py-0.2 rounded-full">
+                                  🍗 {s.wwcd} WWCD
+                                </span>
+                              )}
+                              {s.disqualified && (
+                                <span className="text-[9px] font-black bg-red-600 text-white px-1.5 py-0.5 rounded">DISQUALIFIED</span>
+                              )}
+                            </div>
+                            {(hasViolations || hasBonus) && (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {s.restrictedItems.map((item) => (
+                                  <span
+                                    key={item}
+                                    className="text-[9px] font-bold bg-red-50 border border-red-200 text-red-700 px-1.5 py-0.5 rounded"
+                                  >
+                                    ⛔ {item}
+                                  </span>
+                                ))}
+                                {s.penaltyReasons.map((r, ri) => (
+                                  <span key={ri} className="text-[9px] font-semibold text-red-600">
+                                    • {r}
+                                  </span>
+                                ))}
+                                {s.bonusReasons.map((b, bi) => (
+                                  <span key={bi} className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                    🛡️ Comp: {b}
+                                  </span>
+                                ))}
+                              </div>
                             )}
                           </td>
                           <td className="py-3 px-3 text-center font-mono">{s.matchesPlayed}</td>
@@ -1513,7 +1640,26 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                           <td className="py-3 px-3 text-right font-mono text-slate-600">
                             {s.killPoints}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono font-black text-sm text-blue-700">
+                          <td className="py-3 px-3 text-center font-mono text-[11px] whitespace-nowrap">
+                            {s.penaltyPoints > 0 && (
+                              <span className="inline-block bg-red-100 text-red-700 font-black px-1.5 py-0.5 rounded mr-1">
+                                -{s.penaltyPoints}
+                              </span>
+                            )}
+                            {s.bonusPoints > 0 && (
+                              <span className="inline-block bg-emerald-100 text-emerald-700 font-black px-1.5 py-0.5 rounded">
+                                +{s.bonusPoints}
+                              </span>
+                            )}
+                            {s.penaltyPoints === 0 && s.bonusPoints === 0 && (
+                              <span className="text-slate-300">—</span>
+                            )}
+                          </td>
+                          <td
+                            className={`py-3 px-3 text-right font-mono font-black text-sm ${
+                              s.disqualified || s.totalPoints < 0 ? "text-red-600" : "text-blue-700"
+                            }`}
+                          >
                             {s.totalPoints}
                           </td>
                         </tr>
@@ -1522,6 +1668,44 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                   </tbody>
                 </table>
               </div>
+
+              {/* Admin Summary of Rule Violations & Compensations */}
+              {overallStandings.some((s) => s.disqualified || s.penaltyPoints > 0 || s.bonusPoints > 0 || s.restrictedItems.length > 0) && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2">
+                  <p className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                    ⚖️ Official Rule Violations, Restricted Items & Victim Compensation Log
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                    {overallStandings
+                      .filter((s) => s.disqualified || s.penaltyPoints > 0 || s.bonusPoints > 0 || s.restrictedItems.length > 0)
+                      .map((s) => (
+                        <div key={`log-${s.teamName}`} className="rounded-lg bg-white border border-slate-200 p-2.5 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-slate-900">
+                              Slot {s.slotNumber || "-"} · {s.teamName}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {s.disqualified && <span className="text-[10px] font-black bg-red-600 text-white px-1.5 py-0.5 rounded">DQ</span>}
+                              {s.penaltyPoints > 0 && <span className="text-[10px] font-black bg-red-100 text-red-700 px-1.5 py-0.5 rounded">-{s.penaltyPoints} PTS</span>}
+                              {s.bonusPoints > 0 && <span className="text-[10px] font-black bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">+{s.bonusPoints} COMP</span>}
+                            </div>
+                          </div>
+                          {s.restrictedItems.length > 0 && (
+                            <p className="text-[11px] font-bold text-red-700">
+                              Restricted items used: {s.restrictedItems.join(", ")}
+                            </p>
+                          )}
+                          {s.penaltyReasons.length > 0 && (
+                            <p className="text-[11px] text-slate-600">Penalty Note: {s.penaltyReasons.join(" | ")}</p>
+                          )}
+                          {s.bonusReasons.length > 0 && (
+                            <p className="text-[11px] text-emerald-700 font-semibold">Compensation: {s.bonusReasons.join(" | ")}</p>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             /* Single Match Score Input View (Manual row-by-row editor) */
@@ -1532,7 +1716,7 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                     {activeSubTab === "match1" ? "🎮 Match 1 — Erangel" : activeSubTab === "match2" ? "🏜️ Match 2 — Miramar" : "🏔️ Match 3 — Rondo"} Scorecard
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Enter rank (1-20), slot # (5-25), team name and kills. Place points are auto-computed.
+                    Enter rank, slot #, team & kills. Use ⚖️ Discipline to set restricted-item deductions (-PTS), DQ, or compensation (+PTS).
                   </p>
                 </div>
 
@@ -1554,20 +1738,34 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                       <th className="py-2.5 px-3 w-16">Rank</th>
                       <th className="py-2.5 px-3 w-20">Slot #</th>
                       <th className="py-2.5 px-3">Team Name</th>
-                      <th className="py-2.5 px-3 w-24 text-center">Kills</th>
-                      <th className="py-2.5 px-3 w-24 text-right">Place Pts</th>
-                      <th className="py-2.5 px-3 w-24 text-right font-black text-blue-700">Total</th>
+                      <th className="py-2.5 px-3 w-20 text-center">Kills</th>
+                      <th className="py-2.5 px-3 w-20 text-right">Place</th>
+                      <th className="py-2.5 px-3 text-center">Rules / +/-</th>
+                      <th className="py-2.5 px-3 w-20 text-right font-black text-blue-700">Total</th>
                       <th className="py-2.5 px-2 w-10"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {currentScores.map((score, idx) => {
-                      const placePts = getBgmiPlacePoints(score.rank);
-                      const total = placePts + (score.kills || 0);
-                      const isWinner = score.rank === 1;
+                      const isDq = Boolean(score.disqualified);
+                      const placePts = isDq ? 0 : getBgmiPlacePoints(score.rank);
+                      const pen = Math.max(0, Number(score.penaltyPoints) || 0);
+                      const bon = Math.max(0, Number(score.bonusPoints) || 0);
+                      const total = isDq ? -pen : placePts + (score.kills || 0) - pen + bon;
+                      const isWinner = !isDq && score.rank === 1;
+                      const itemCount = score.restrictedItems?.length || 0;
 
                       return (
-                        <tr key={idx} className={isWinner ? "bg-amber-50/50" : "hover:bg-slate-50"}>
+                        <tr
+                          key={idx}
+                          className={
+                            isDq
+                              ? "bg-red-50/70"
+                              : isWinner
+                              ? "bg-amber-50/50"
+                              : "hover:bg-slate-50"
+                          }
+                        >
                           {/* Rank Input */}
                           <td className="py-2 px-3">
                             <input
@@ -1595,17 +1793,27 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
 
                           {/* Team Name Input */}
                           <td className="py-2 px-3">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <input
                                 type="text"
                                 value={score.teamName}
                                 onChange={(e) => handleUpdateScore(idx, "teamName", e.target.value)}
-                                className="w-full max-w-sm rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 outline-none focus:border-blue-600"
+                                className="w-full max-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900 outline-none focus:border-blue-600"
                                 placeholder="Team name"
                               />
                               {isWinner && (
                                 <span className="shrink-0 text-amber-700 font-bold text-[11px] bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-md">
                                   🍗 WWCD
+                                </span>
+                              )}
+                              {isDq && (
+                                <span className="shrink-0 text-white font-black text-[10px] bg-red-600 px-2 py-0.5 rounded-md">
+                                  DQ
+                                </span>
+                              )}
+                              {itemCount > 0 && (
+                                <span className="shrink-0 text-red-700 font-bold text-[10px] bg-red-100 border border-red-200 px-1.5 py-0.5 rounded">
+                                  ⛔ {itemCount} Restricted
                                 </span>
                               )}
                             </div>
@@ -1618,7 +1826,7 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                               min={0}
                               value={score.kills}
                               onChange={(e) => handleUpdateScore(idx, "kills", e.target.value)}
-                              className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-center font-mono font-bold text-slate-900 outline-none focus:border-blue-600"
+                              className="w-14 rounded-lg border border-slate-300 bg-white px-2 py-1 text-center font-mono font-bold text-slate-900 outline-none focus:border-blue-600"
                             />
                           </td>
 
@@ -1627,8 +1835,32 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                             {placePts}
                           </td>
 
+                          {/* Discipline / Restricted Item / Compensation Button */}
+                          <td className="py-2 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAdjustingIndex(idx);
+                                setCustomRestrictedInput("");
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition-all whitespace-nowrap ${
+                                isDq || pen > 0 || itemCount > 0
+                                  ? "bg-red-50 border-red-300 text-red-700 hover:bg-red-100"
+                                  : bon > 0
+                                  ? "bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100"
+                                  : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                              }`}
+                            >
+                              {isDq
+                                ? "🚫 DQ / Edit"
+                                : pen > 0 || bon > 0 || itemCount > 0
+                                ? `⚖️ ${pen > 0 ? `-${pen}` : ""}${pen > 0 && bon > 0 ? " / " : ""}${bon > 0 ? `+${bon}` : ""}${itemCount > 0 && pen === 0 ? `${itemCount} rule` : ""}`
+                                : "⚖️ Rules / +/-"}
+                            </button>
+                          </td>
+
                           {/* Total Points (Auto) */}
-                          <td className="py-2 px-3 text-right font-mono font-black text-sm text-blue-700">
+                          <td className={`py-2 px-3 text-right font-mono font-black text-sm ${total < 0 || isDq ? "text-red-600" : "text-blue-700"}`}>
                             {total}
                           </td>
 
@@ -1649,6 +1881,183 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
                   </tbody>
                 </table>
               </div>
+
+              {/* Discipline, Restricted Items & Victim Compensation Editor Modal */}
+              {adjustingIndex !== null && currentScores[adjustingIndex] && (
+                <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+                  <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+                    <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                      <div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                          Match Discipline & Fair-Play Control
+                        </span>
+                        <h4 className="text-base font-black text-slate-900">
+                          Slot {currentScores[adjustingIndex].slotNumber || adjustingIndex + 5} · {currentScores[adjustingIndex].teamName}
+                        </h4>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAdjustingIndex(null)}
+                        className="rounded-lg bg-slate-100 hover:bg-slate-200 px-2.5 py-1 text-xs font-black text-slate-700 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {/* Disqualify Toggle */}
+                    <label className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/70 p-3 cursor-pointer">
+                      <div>
+                        <p className="text-xs font-black text-red-900">🚫 Disqualify Team (DQ)</p>
+                        <p className="text-[11px] text-red-700">Zeroes match placement & kill points and moves squad to DQ bottom.</p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(currentScores[adjustingIndex].disqualified)}
+                        onChange={(e) => handlePatchScore(adjustingIndex, { disqualified: e.target.checked })}
+                        className="h-5 w-5 accent-red-600"
+                      />
+                    </label>
+
+                    {/* Penalty Points & Reason */}
+                    <div className="rounded-xl border border-red-200 bg-white p-3.5 space-y-2.5">
+                      <p className="text-xs font-black text-red-800">⛔ Negative Point Deduction (Restricted Equipment / Foul)</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Deduct Points (-)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={currentScores[adjustingIndex].penaltyPoints || 0}
+                            onChange={(e) =>
+                              handlePatchScore(adjustingIndex, {
+                                penaltyPoints: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            className="w-full rounded-lg border border-red-300 px-2.5 py-1.5 font-mono font-black text-red-700 text-sm outline-none"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Penalty Reason (Shown to Players)</label>
+                          <input
+                            type="text"
+                            value={currentScores[adjustingIndex].penaltyReason || ""}
+                            onChange={(e) => handlePatchScore(adjustingIndex, { penaltyReason: e.target.value })}
+                            placeholder="e.g. Used Panzerfaust & self-aid glitch in Zone 5"
+                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:border-red-500"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Restricted Items Checklist */}
+                      <div className="pt-1 space-y-1.5">
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase">
+                          Select Restricted Items / Rules Broken
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {RESTRICTED_ITEMS_LIST.map((item) => {
+                            const active = currentScores[adjustingIndex].restrictedItems?.includes(item);
+                            return (
+                              <button
+                                key={item}
+                                type="button"
+                                onClick={() => handleToggleRestrictedItem(adjustingIndex, item)}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                  active
+                                    ? "bg-red-600 border-red-600 text-white"
+                                    : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                                }`}
+                              >
+                                {active ? "✓ " : ""}{item}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex gap-1.5 pt-1">
+                          <input
+                            type="text"
+                            value={customRestrictedInput}
+                            onChange={(e) => setCustomRestrictedInput(e.target.value)}
+                            placeholder="Add custom restricted item (e.g. Level 3 Backpack Bug)"
+                            className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleAddCustomRestrictedItem(adjustingIndex)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                          >
+                            + Add
+                          </button>
+                        </div>
+                        {(currentScores[adjustingIndex].restrictedItems || []).length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {(currentScores[adjustingIndex].restrictedItems || []).map((ri) => (
+                              <span
+                                key={ri}
+                                className="inline-flex items-center gap-1 rounded-md bg-red-100 text-red-800 px-2 py-0.5 text-[10px] font-bold"
+                              >
+                                {ri}
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleRestrictedItem(adjustingIndex, ri)}
+                                  className="hover:text-red-950 font-black cursor-pointer"
+                                >
+                                  ✕
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Victim Compensation / Extra Points */}
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2">
+                      <p className="text-xs font-black text-emerald-900">🛡️ Fair-Play Compensation / Extra Points (+)</p>
+                      <p className="text-[11px] text-emerald-800">
+                        Award extra points to squads whose game was unfairly ruined by rule-breakers or hackers.
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-bold text-emerald-700 uppercase mb-1">Add Points (+)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={currentScores[adjustingIndex].bonusPoints || 0}
+                            onChange={(e) =>
+                              handlePatchScore(adjustingIndex, {
+                                bonusPoints: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 font-mono font-black text-emerald-700 text-sm outline-none"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-[10px] font-bold text-emerald-700 uppercase mb-1">Compensation Reason</label>
+                          <input
+                            type="text"
+                            value={currentScores[adjustingIndex].bonusReason || ""}
+                            onChange={(e) => handlePatchScore(adjustingIndex, { bonusReason: e.target.value })}
+                            placeholder="e.g. Eliminated by Slot 11 rule-breaker; +6 compensation"
+                            className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setAdjustingIndex(null)}
+                        className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black cursor-pointer"
+                      >
+                        Done (Click Save & Publish Above to Persist)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

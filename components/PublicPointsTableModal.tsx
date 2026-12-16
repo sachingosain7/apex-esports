@@ -169,41 +169,91 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
     })();
   }, [selectedEventId]);
 
-  // Compute standings
+  // Compute standings (including negative penalty deductions, restricted items, DQ, & victim compensation)
   const overallStandings: OverallTeamStanding[] = useMemo(() => {
     const map: Record<
       string,
-      { matchesPlayed: number; wwcd: number; placementPoints: number; killPoints: number; totalPoints: number }
+      {
+        slotNumber?: number;
+        matchesPlayed: number;
+        wwcd: number;
+        placementPoints: number;
+        killPoints: number;
+        penaltyPoints: number;
+        bonusPoints: number;
+        disqualified: boolean;
+        restrictedItems: string[];
+        penaltyReasons: string[];
+        bonusReasons: string[];
+        totalPoints: number;
+      }
     > = {};
 
-    const process = (scores: TeamMatchScore[]) => {
+    const process = (scores: TeamMatchScore[], label: string) => {
       for (const s of scores) {
         const name = s.teamName?.trim();
         if (!name) continue;
         if (!map[name]) {
-          map[name] = { matchesPlayed: 0, wwcd: 0, placementPoints: 0, killPoints: 0, totalPoints: 0 };
+          map[name] = {
+            slotNumber: s.slotNumber,
+            matchesPlayed: 0,
+            wwcd: 0,
+            placementPoints: 0,
+            killPoints: 0,
+            penaltyPoints: 0,
+            bonusPoints: 0,
+            disqualified: false,
+            restrictedItems: [],
+            penaltyReasons: [],
+            bonusReasons: [],
+            totalPoints: 0,
+          };
         }
-        const placePts = getBgmiPlacePoints(s.rank);
-        const killPts = s.kills || 0;
+        const isDq = Boolean(s.disqualified);
+        const placePts = isDq ? 0 : getBgmiPlacePoints(s.rank);
+        const killPts = isDq ? 0 : Math.max(0, s.kills || 0);
+        const penPts = Math.max(0, Number(s.penaltyPoints) || 0);
+        const bonPts = Math.max(0, Number(s.bonusPoints) || 0);
+
         map[name].matchesPlayed += 1;
-        if (s.rank === 1) map[name].wwcd += 1;
+        if (!isDq && s.rank === 1) map[name].wwcd += 1;
         map[name].placementPoints += placePts;
         map[name].killPoints += killPts;
-        map[name].totalPoints += placePts + killPts;
+        map[name].penaltyPoints += penPts;
+        map[name].bonusPoints += bonPts;
+        if (isDq) map[name].disqualified = true;
+
+        if (Array.isArray(s.restrictedItems)) {
+          for (const item of s.restrictedItems) {
+            if (item && !map[name].restrictedItems.includes(item)) {
+              map[name].restrictedItems.push(item);
+            }
+          }
+        }
+        if (s.penaltyReason?.trim()) {
+          map[name].penaltyReasons.push(`${label}: ${s.penaltyReason.trim()}`);
+        }
+        if (s.bonusReason?.trim()) {
+          map[name].bonusReasons.push(`${label}: ${s.bonusReason.trim()}`);
+        }
+
+        map[name].totalPoints += placePts + killPts - penPts + bonPts;
       }
     };
 
-    process(match1);
-    process(match2);
-    process(match3);
+    process(match1, "M1");
+    process(match2, "M2");
+    process(match3, "M3");
 
     const list: OverallTeamStanding[] = Object.keys(map).map((teamName) => ({
       rank: 1,
       teamName,
       ...map[teamName],
+      totalPoints: map[teamName].disqualified ? -map[teamName].penaltyPoints : map[teamName].totalPoints,
     }));
 
     list.sort((a, b) => {
+      if (a.disqualified !== b.disqualified) return a.disqualified ? 1 : -1;
       if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
       if (b.wwcd !== a.wwcd) return b.wwcd - a.wwcd;
       if (b.placementPoints !== a.placementPoints) return b.placementPoints - a.placementPoints;
@@ -227,8 +277,9 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
 
   const getFilteredMatch = (scores: TeamMatchScore[]) => {
     const sorted = [...scores].sort((a, b) => {
-      const ptsA = getBgmiPlacePoints(a.rank) + (a.kills || 0);
-      const ptsB = getBgmiPlacePoints(b.rank) + (b.kills || 0);
+      if (Boolean(a.disqualified) !== Boolean(b.disqualified)) return a.disqualified ? 1 : -1;
+      const ptsA = (a.disqualified ? 0 : getBgmiPlacePoints(a.rank) + (a.kills || 0)) - (a.penaltyPoints || 0) + (a.bonusPoints || 0);
+      const ptsB = (b.disqualified ? 0 : getBgmiPlacePoints(b.rank) + (b.kills || 0)) - (b.penaltyPoints || 0) + (b.bonusPoints || 0);
       return ptsB - ptsA;
     });
     if (!search.trim()) return sorted;
@@ -249,8 +300,9 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
       `━━━━━━━━━━━━━━━━━━━━━━━━`,
     ];
     overallStandings.forEach((s) => {
-      const medal = s.rank === 1 ? "🥇" : s.rank === 2 ? "🥈" : s.rank === 3 ? "🥉" : `#${s.rank}`;
-      lines.push(`${medal} ${s.teamName}: ${s.totalPoints} PTS (${s.wwcd} WWCD · ${s.killPoints} Kills)`);
+      const medal = s.disqualified ? "🚫 DQ" : s.rank === 1 ? "🥇" : s.rank === 2 ? "🥈" : s.rank === 3 ? "🥉" : `#${s.rank}`;
+      const adj = `${s.penaltyPoints > 0 ? ` · -${s.penaltyPoints} Pen` : ""}${s.bonusPoints > 0 ? ` · +${s.bonusPoints} Comp` : ""}`;
+      lines.push(`${medal} ${s.teamName}: ${s.totalPoints} PTS (${s.wwcd} WWCD · ${s.killPoints} Kills${adj})`);
     });
     lines.push(`━━━━━━━━━━━━━━━━━━━━━━━━`);
     lines.push(`⚡ Official Results by ${ORG_NAME}`);
@@ -590,8 +642,9 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
                         <th className="py-2.5 px-3">Squad</th>
                         <th className="py-2.5 px-2 text-center">Matches</th>
                         <th className="py-2.5 px-2 text-center">WWCD 🍗</th>
-                        <th className="py-2.5 px-2 text-right">Place Pts</th>
+                        <th className="py-2.5 px-2 text-right">Place</th>
                         <th className="py-2.5 px-2 text-right">Kills</th>
+                        <th className="py-2.5 px-2 text-center">Pen/Comp</th>
                         <th className="py-2.5 px-3 text-right font-black text-indigo-700">Total Pts</th>
                       </tr>
                     </thead>
@@ -599,19 +652,62 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
                       {filteredOverall.map((s) => (
                         <tr
                           key={s.teamName}
-                          className={s.rank === 1 ? "bg-amber-50/60 font-bold" : "hover:bg-slate-50"}
+                          className={
+                            s.disqualified
+                              ? "bg-red-50/70"
+                              : s.rank === 1
+                              ? "bg-amber-50/60 font-bold"
+                              : "hover:bg-slate-50"
+                          }
                         >
                           <td className="py-2.5 px-3 font-mono font-black text-slate-500">
-                            {s.rank === 1 ? "🥇" : s.rank === 2 ? "🥈" : s.rank === 3 ? "🥉" : `#${s.rank}`}
+                            {s.disqualified ? "🚫" : s.rank === 1 ? "🥇" : s.rank === 2 ? "🥈" : s.rank === 3 ? "🥉" : `#${s.rank}`}
                           </td>
-                          <td className="py-2.5 px-3 font-bold text-slate-900">{s.teamName}</td>
+                          <td className="py-2.5 px-3 font-bold text-slate-900">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={s.disqualified ? "line-through text-red-700" : ""}>{s.teamName}</span>
+                              {s.disqualified && (
+                                <span className="text-[9px] font-black bg-red-600 text-white px-1.5 py-0.5 rounded">DQ</span>
+                              )}
+                            </div>
+                            {(s.restrictedItems.length > 0 || s.penaltyReasons.length > 0 || s.bonusReasons.length > 0) && (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {s.restrictedItems.map((item) => (
+                                  <span key={item} className="text-[9px] font-bold bg-red-100 text-red-700 px-1.5 py-0.5 rounded">
+                                    ⛔ {item}
+                                  </span>
+                                ))}
+                                {s.penaltyReasons.map((r, ri) => (
+                                  <span key={ri} className="text-[9px] text-red-600 font-semibold">• {r}</span>
+                                ))}
+                                {s.bonusReasons.map((b, bi) => (
+                                  <span key={bi} className="text-[9px] text-emerald-700 font-semibold bg-emerald-50 px-1.5 py-0.5 rounded">
+                                    🛡️ {b}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
                           <td className="py-2.5 px-2 text-center text-slate-500 font-mono">{s.matchesPlayed}</td>
                           <td className="py-2.5 px-2 text-center font-bold text-amber-600">
                             {s.wwcd > 0 ? `${s.wwcd} 🍗` : "—"}
                           </td>
                           <td className="py-2.5 px-2 text-right font-mono text-slate-600">{s.placementPoints}</td>
                           <td className="py-2.5 px-2 text-right font-mono text-slate-600">{s.killPoints}</td>
-                          <td className="py-2.5 px-3 text-right font-mono font-black text-sm text-indigo-700">
+                          <td className="py-2.5 px-2 text-center font-mono text-[10px] whitespace-nowrap">
+                            {s.penaltyPoints > 0 && (
+                              <span className="inline-block bg-red-100 text-red-700 font-black px-1.5 py-0.5 rounded mr-1">
+                                -{s.penaltyPoints}
+                              </span>
+                            )}
+                            {s.bonusPoints > 0 && (
+                              <span className="inline-block bg-emerald-100 text-emerald-700 font-black px-1.5 py-0.5 rounded">
+                                +{s.bonusPoints}
+                              </span>
+                            )}
+                            {s.penaltyPoints === 0 && s.bonusPoints === 0 && "—"}
+                          </td>
+                          <td className={`py-2.5 px-3 text-right font-mono font-black text-sm ${s.disqualified || s.totalPoints < 0 ? "text-red-600" : "text-indigo-700"}`}>
                             {s.totalPoints}
                           </td>
                         </tr>
@@ -619,6 +715,42 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
                     </tbody>
                   </table>
                 </div>
+
+                {/* Rule Violations, Restricted Items & Victim Compensation Notice */}
+                {overallStandings.some((s) => s.disqualified || s.penaltyPoints > 0 || s.bonusPoints > 0 || s.restrictedItems.length > 0) && (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
+                    <p className="text-[11px] font-black text-slate-900 uppercase tracking-wider">
+                      ⚖️ Official Discipline, Restricted Items & Fair-Play Compensation
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      {overallStandings
+                        .filter((s) => s.disqualified || s.penaltyPoints > 0 || s.bonusPoints > 0 || s.restrictedItems.length > 0)
+                        .map((s) => (
+                          <div key={`pub-log-${s.teamName}`} className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-black text-slate-900">{s.teamName}</span>
+                              <div className="flex items-center gap-1">
+                                {s.disqualified && <span className="text-[9px] font-black bg-red-600 text-white px-1.5 py-0.5 rounded">DQ</span>}
+                                {s.penaltyPoints > 0 && <span className="text-[9px] font-black bg-red-100 text-red-700 px-1.5 py-0.5 rounded">-{s.penaltyPoints} PTS</span>}
+                                {s.bonusPoints > 0 && <span className="text-[9px] font-black bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">+{s.bonusPoints} COMP</span>}
+                              </div>
+                            </div>
+                            {s.restrictedItems.length > 0 && (
+                              <p className="text-[11px] font-bold text-red-700">
+                                Restricted items: {s.restrictedItems.join(", ")}
+                              </p>
+                            )}
+                            {s.penaltyReasons.length > 0 && (
+                              <p className="text-[10px] text-slate-600">{s.penaltyReasons.join(" | ")}</p>
+                            )}
+                            {s.bonusReasons.length > 0 && (
+                              <p className="text-[10px] text-emerald-700 font-semibold">{s.bonusReasons.join(" | ")}</p>
+                            )}
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center space-y-2">
@@ -644,26 +776,48 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
                       <th className="py-2.5 px-3">Squad Name</th>
                       <th className="py-2.5 px-2 text-right">Place Pts</th>
                       <th className="py-2.5 px-2 text-right">Kills</th>
+                      <th className="py-2.5 px-2 text-center">Pen/Comp</th>
                       <th className="py-2.5 px-3 text-right font-black text-indigo-700">Match Pts</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
                     {filteredCurrentMatch.map((s, idx) => {
-                      const placePts = getBgmiPlacePoints(s.rank);
-                      const kills = s.kills || 0;
-                      const totalMatch = placePts + kills;
+                      const isDq = Boolean(s.disqualified);
+                      const placePts = isDq ? 0 : getBgmiPlacePoints(s.rank);
+                      const kills = isDq ? 0 : s.kills || 0;
+                      const pen = Math.max(0, Number(s.penaltyPoints) || 0);
+                      const bon = Math.max(0, Number(s.bonusPoints) || 0);
+                      const totalMatch = isDq ? -pen : placePts + kills - pen + bon;
                       return (
                         <tr
                           key={`${s.teamName}-${idx}`}
-                          className={s.rank === 1 ? "bg-amber-50/60 font-bold" : "hover:bg-slate-50"}
+                          className={isDq ? "bg-red-50/70" : s.rank === 1 ? "bg-amber-50/60 font-bold" : "hover:bg-slate-50"}
                         >
                           <td className="py-2.5 px-3 font-mono font-black text-slate-600">
-                            {s.rank === 1 ? "🍗 Winner (#1)" : `#${s.rank}`}
+                            {isDq ? "🚫 DQ" : s.rank === 1 ? "🍗 Winner (#1)" : `#${s.rank}`}
                           </td>
-                          <td className="py-2.5 px-3 font-bold text-slate-900">{s.teamName}</td>
+                          <td className="py-2.5 px-3 font-bold text-slate-900">
+                            <span className={isDq ? "line-through text-red-700" : ""}>{s.teamName}</span>
+                            {(s.restrictedItems?.length || s.penaltyReason || s.bonusReason) && (
+                              <div className="mt-0.5 flex flex-wrap gap-1">
+                                {(s.restrictedItems || []).map((ri) => (
+                                  <span key={ri} className="text-[9px] font-bold bg-red-100 text-red-700 px-1.5 py-0.5 rounded">
+                                    ⛔ {ri}
+                                  </span>
+                                ))}
+                                {s.penaltyReason && <span className="text-[9px] text-red-600">• {s.penaltyReason}</span>}
+                                {s.bonusReason && <span className="text-[9px] text-emerald-700 font-semibold">🛡️ {s.bonusReason}</span>}
+                              </div>
+                            )}
+                          </td>
                           <td className="py-2.5 px-2 text-right font-mono text-slate-600">{placePts}</td>
                           <td className="py-2.5 px-2 text-right font-mono text-slate-600">{kills}</td>
-                          <td className="py-2.5 px-3 text-right font-mono font-black text-sm text-indigo-700">
+                          <td className="py-2.5 px-2 text-center font-mono text-[10px]">
+                            {pen > 0 && <span className="bg-red-100 text-red-700 font-black px-1.5 py-0.5 rounded mr-1">-{pen}</span>}
+                            {bon > 0 && <span className="bg-emerald-100 text-emerald-700 font-black px-1.5 py-0.5 rounded">+{bon}</span>}
+                            {pen === 0 && bon === 0 && "—"}
+                          </td>
+                          <td className={`py-2.5 px-3 text-right font-mono font-black text-sm ${totalMatch < 0 || isDq ? "text-red-600" : "text-indigo-700"}`}>
                             {totalMatch}
                           </td>
                         </tr>

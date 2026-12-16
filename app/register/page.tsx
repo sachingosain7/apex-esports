@@ -197,6 +197,7 @@ interface PhaseAProps {
   } | null;
   isBookingAdditional: boolean;
   onStartAdditionalSlot: () => void;
+  banInfo?: { banned: boolean; reason: string | null };
 }
 
 const LOCAL_STORAGE_TEAM_KEY = "apex_saved_team_name";
@@ -215,6 +216,7 @@ function PhaseADetails({
   existingRegistration,
   isBookingAdditional,
   onStartAdditionalSlot,
+  banInfo,
 }: PhaseAProps) {
   const [whatsapp, setWhatsapp] = useState("");
   const [teamName, setTeamName] = useState("");
@@ -294,7 +296,7 @@ function PhaseADetails({
 
   const whatsappValid = /^[6-9][0-9]{9}$/.test(whatsapp);
   const teamNameValid = teamName.trim().length >= 2 && teamName.trim().length <= 40;
-  const canSubmit = whatsappValid && teamNameValid && events.length > 0 && !submitting;
+  const canSubmit = whatsappValid && teamNameValid && events.length > 0 && !submitting && !banInfo?.banned;
 
   const totalPaise = events.reduce((acc, ev) => acc + effectiveFee(ev), 0);
 
@@ -339,6 +341,15 @@ function PhaseADetails({
 
   return (
     <div className="space-y-6">
+      {banInfo?.banned && (
+        <div className="rounded-2xl border-2 border-red-400 bg-red-50 p-4 text-xs text-red-900 space-y-1">
+          <p className="font-black text-sm text-red-800">🚫 Account / Squad Banned</p>
+          <p className="font-semibold">
+            You have been restricted from booking tournament lobbies.{banInfo.reason ? ` Reason: ${banInfo.reason}` : ""}
+          </p>
+        </div>
+      )}
+
       {/* Existing Registration Banner (Prevents Duplicate Registrations with Same Number/Email) */}
       {existingRegistration && !isBookingAdditional && (
         <div className="rounded-2xl border-2 border-emerald-500/30 bg-emerald-50/90 p-5 shadow-sm space-y-3.5">
@@ -665,6 +676,10 @@ interface PhaseBProps {
   events: EvSummary[];
   teamName: string;
   whatsapp?: string;
+  userId?: string | null;
+  userEmail?: string | null;
+  walletBalancePaise?: number;
+  onWalletUpdated?: () => void;
   onSubmitted: (utr: string) => void;
   onAutoConfirmed: (utr: string) => void;
   onBack: () => void;
@@ -686,6 +701,10 @@ function PhaseBPaying({
   events,
   teamName,
   whatsapp,
+  userId,
+  userEmail,
+  walletBalancePaise = 0,
+  onWalletUpdated,
   onSubmitted,
   onAutoConfirmed,
   onBack,
@@ -702,6 +721,8 @@ function PhaseBPaying({
   const [utrErrorMessage, setUtrErrorMessage] = useState<string | null>(null);
   const [cashfreeBusy, setCashfreeBusy] = useState(false);
   const [cashfreeMsg, setCashfreeMsg] = useState<string | null>(null);
+  const [walletBusy, setWalletBusy] = useState(false);
+  const [walletMsg, setWalletMsg] = useState<string | null>(null);
 
   // Restore saved UTR draft across browser reloads
   useEffect(() => {
@@ -785,12 +806,43 @@ function PhaseBPaying({
   const secondsLeft = useCountdown(order.expires_at);
   const expired = secondsLeft === 0;
 
+  const handlePayWithWallet = async () => {
+    if (walletBusy) return;
+    setWalletBusy(true);
+    setWalletMsg(null);
+    try {
+      const res = await fetch("/api/wallet/pay-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: order.order_id,
+          userId: userId || undefined,
+          email: userEmail || undefined,
+          whatsapp,
+          teamName,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.paid) {
+        setWalletMsg(data?.message || "Wallet payment could not be completed.");
+        setWalletBusy(false);
+        return;
+      }
+      onWalletUpdated?.();
+      onAutoConfirmed(data.utr || `WAL_${order.order_id.slice(0, 8)}`);
+    } catch (err: unknown) {
+      setWalletMsg((err as Error)?.message || "Network error paying with wallet.");
+      setWalletBusy(false);
+    }
+  };
+
   const handleCashfreePay = async () => {
     if (cashfreeBusy) return;
     setCashfreeBusy(true);
     setCashfreeMsg(null);
     try {
       const savedEmail =
+        userEmail ||
         (typeof window !== "undefined" ? localStorage.getItem("apex_saved_email") : null) ||
         "captain@uprisingesport.in";
 
@@ -799,6 +851,7 @@ function PhaseBPaying({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orderId: order.order_id,
+          userId: userId || undefined,
           teamName,
           whatsapp,
           email: savedEmail,
@@ -1271,6 +1324,45 @@ function PhaseBPaying({
             </span>
           </div>
         ))}
+      </div>
+
+      {/* App Wallet Balance Instant Pay Option */}
+      <div className="rounded-3xl border border-amber-300 bg-gradient-to-br from-amber-50 to-white p-4 sm:p-5 space-y-2.5 shadow-sm">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-[10px] font-black text-amber-900 uppercase tracking-wider">
+              💰 Uprising App Wallet
+            </span>
+            <p className="text-xs font-bold text-slate-700 mt-1">
+              Available Balance:{" "}
+              <span className="font-mono font-black text-emerald-700">
+                {formatINR(walletBalancePaise)}
+              </span>
+            </p>
+          </div>
+          {walletBalancePaise >= order.total_paise ? (
+            <button
+              type="button"
+              onClick={handlePayWithWallet}
+              disabled={walletBusy}
+              className="rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-xs px-4 py-2.5 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+            >
+              {walletBusy ? "Confirming Slot…" : `💰 Pay ${formatINR(order.total_paise)} from Wallet →`}
+            </button>
+          ) : (
+            <Link
+              href="/profile"
+              className="rounded-xl border border-amber-300 bg-white hover:bg-amber-50 text-amber-900 font-black text-xs px-3 py-2"
+            >
+              Recharge Wallet in Profile →
+            </Link>
+          )}
+        </div>
+        {walletMsg && (
+          <p className="text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+            {walletMsg}
+          </p>
+        )}
       </div>
 
       {/* Instant Automated Cashfree Checkout Option */}
@@ -1939,6 +2031,10 @@ function RegisterContent() {
   const [whatsapp, setWhatsapp] = useState("");
   const [submittedUtr, setSubmittedUtr] = useState("");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [authUserEmail, setAuthUserEmail] = useState<string | null>(null);
+  const [walletBalancePaise, setWalletBalancePaise] = useState(0);
+  const [banInfo, setBanInfo] = useState<{ banned: boolean; reason: string | null }>({ banned: false, reason: null });
   const [currentUrl, setCurrentUrl] = useState("/register");
   const [existingRegistration, setExistingRegistration] = useState<{
     team_name: string;
@@ -2100,15 +2196,37 @@ function RegisterContent() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  const refreshWalletAndBan = useCallback(async (uid?: string | null, uemail?: string | null, uwa?: string | null) => {
+    const p = new URLSearchParams();
+    if (uid) p.set("userId", uid);
+    if (uemail) p.set("email", uemail);
+    if (uwa) p.set("whatsapp", uwa);
+    if (!p.toString()) return;
+    try {
+      const res = await fetch(`/api/wallet?${p.toString()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (data?.success) {
+        setWalletBalancePaise(Number(data.balancePaise) || 0);
+        setBanInfo({ banned: Boolean(data.banned), reason: data.banReason || null });
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       setIsLoggedIn(Boolean(data.user));
+      setAuthUserId(data.user?.id || null);
+      setAuthUserEmail(data.user?.email || null);
+      const savedWa = typeof window !== "undefined" ? localStorage.getItem(LOCAL_STORAGE_WA_KEY) : null;
+      refreshWalletAndBan(data.user?.id, data.user?.email, savedWa);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_ev, session) => {
       setIsLoggedIn(Boolean(session?.user));
+      setAuthUserId(session?.user?.id || null);
+      setAuthUserEmail(session?.user?.email || null);
     });
     return () => listener.subscription.unsubscribe();
-  }, []);
+  }, [refreshWalletAndBan]);
 
   useEffect(() => {
     let rawIds = eventParam
@@ -2402,6 +2520,7 @@ function RegisterContent() {
                 existingRegistration={existingRegistration}
                 isBookingAdditional={isBookingAdditional}
                 onStartAdditionalSlot={handleStartAdditionalSlot}
+                banInfo={banInfo}
               />
             )}
 
@@ -2411,6 +2530,10 @@ function RegisterContent() {
                 events={events}
                 teamName={teamName}
                 whatsapp={whatsapp}
+                userId={authUserId}
+                userEmail={authUserEmail}
+                walletBalancePaise={walletBalancePaise}
+                onWalletUpdated={() => refreshWalletAndBan(authUserId, authUserEmail, whatsapp)}
                 onSubmitted={handleUtrSubmitted}
                 onAutoConfirmed={(refUtr) => {
                   setSubmittedUtr(refUtr);

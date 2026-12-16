@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { MatchIDPSection } from "@/components/MatchIDPSection";
+import { AppWalletPanel } from "@/components/AppWalletPanel";
 import { useDeviceProfile } from "@/lib/deviceCompat";
 import {
   formatDateChipLabel,
@@ -299,6 +300,7 @@ type TabFilter = "all" | "upcoming" | "past" | "pending";
 
 export default function ProfilePage() {
   const device = useDeviceProfile();
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [regs, setRegs] = useState<MyRegistration[] | null>(null);
@@ -474,6 +476,10 @@ export default function ProfilePage() {
         setEditingProfile(true);
       }
     }
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (data?.user?.id) setAuthUserId(data.user.id);
+    }).catch(() => {});
 
     loadSyncedPlayerProfile().then((synced) => {
       setUserEmail(synced.email);
@@ -852,40 +858,14 @@ export default function ProfilePage() {
           </Link>
         </div>
 
-        {/* ── Wallet & Compensation Points Card ── */}
-        <div
-          className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs ${
-            device.isNativeApp
-              ? "border-amber-400/25 bg-[#0E1730] text-white"
-              : "border-amber-200 bg-amber-50/70 text-slate-900"
-          }`}
-        >
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🎁</span>
-              <h2
-                className={`text-sm font-black uppercase tracking-wider ${
-                  device.isNativeApp ? "text-[#FFB800]" : "text-amber-950"
-                }`}
-              >
-                Wallet &amp; Compensation Points
-              </h2>
-            </div>
-            <p className={`text-xs ${device.isNativeApp ? "text-slate-300" : "text-amber-800"}`}>
-              Points issued for rescheduled matches or host cancellations are saved here and valid across all scrims.
-            </p>
-          </div>
-          <div
-            className={`border rounded-xl px-4 py-2 shrink-0 shadow-xs ${
-              device.isNativeApp
-                ? "bg-[#060B19] border-amber-400/35"
-                : "bg-white border-amber-300"
-            }`}
-          >
-            <span className="text-[10px] font-extrabold uppercase text-slate-400 block">Active Balance</span>
-            <span className="text-base font-black text-amber-500 font-mono">₹0 Compensation</span>
-          </div>
-        </div>
+        {/* ── Live App Wallet, Cashfree Recharge, Refunds & Partial Withdrawals ── */}
+        <AppWalletPanel
+          userId={authUserId}
+          email={userEmail}
+          whatsapp={profile.whatsapp}
+          teamName={profile.squadName}
+          isDark={device.isNativeApp}
+        />
 
         {err && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-600 font-bold">

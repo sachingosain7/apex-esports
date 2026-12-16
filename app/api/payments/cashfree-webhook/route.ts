@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
-import { finalizeConfirmedCashfreeOrder, getCashfreeConfig } from "@/lib/cashfreeServer";
+import {
+  finalizeConfirmedCashfreeOrder,
+  getCashfreeConfig,
+  mutateUserWallet,
+} from "@/lib/cashfreeServer";
 
 export async function GET() {
   return NextResponse.json({
@@ -70,24 +74,39 @@ export async function POST(req: NextRequest) {
 
       if (paymentStatus === "SUCCESS") {
         const cfOrderId = String(cfOrder?.order_id || "");
-        const tagOrderId = String(cfOrder?.order_tags?.supabase_order_id || "");
-        const supabaseOrderId =
-          tagOrderId ||
-          (cfOrderId.startsWith("upr_") ? cfOrderId.slice(4) : cfOrderId);
-
+        const tags = (cfOrder?.order_tags || {}) as Record<string, string>;
         const amountRupees = Number(cfOrder?.order_amount || cfPayment?.payment_amount || 0);
         const amountPaise = Math.round(amountRupees * 100);
         const referenceId = String(
           cfPayment?.bank_reference || cfPayment?.cf_payment_id || cfOrderId
         );
 
-        if (supabaseOrderId) {
-          await finalizeConfirmedCashfreeOrder({
-            supabaseOrderId,
-            cashfreeOrderId: cfOrderId,
-            referenceId,
-            amountPaise,
-          });
+        if (cfOrderId.startsWith("wal_") || tags.kind === "wallet_recharge") {
+          if (tags.wallet_key && amountPaise > 0) {
+            await mutateUserWallet({
+              walletKey: tags.wallet_key,
+              userId: tags.user_id || null,
+              email: tags.email || null,
+              whatsapp: tags.whatsapp || null,
+              deltaPaise: amountPaise,
+              kind: "recharge",
+              reference: cfOrderId,
+              note: `Wallet recharge via Cashfree (${referenceId})`,
+            });
+          }
+        } else {
+          const supabaseOrderId =
+            tags.supabase_order_id ||
+            (cfOrderId.startsWith("upr_") ? cfOrderId.slice(4) : cfOrderId);
+
+          if (supabaseOrderId) {
+            await finalizeConfirmedCashfreeOrder({
+              supabaseOrderId,
+              cashfreeOrderId: cfOrderId,
+              referenceId,
+              amountPaise,
+            });
+          }
         }
       }
     }
