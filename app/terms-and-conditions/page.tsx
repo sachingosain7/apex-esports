@@ -43,16 +43,21 @@ export default function TermsAndConditionsPage() {
 
             <section className="space-y-1.5">
               <h2 className="text-base sm:text-lg font-black text-slate-900">
-                2. Eligibility to Participate
+                2. Eligibility, Skill-Based Format &amp; Restricted States
               </h2>
               <p>
-                Participants must follow age and eligibility laws applicable in their state (18+ or
-                participating with parent/guardian consent where permitted) and abide by our{" "}
+                Participants must be 18+ (or play with parent/guardian consent where permitted) and
+                abide by our{" "}
                 <Link href="/fair-play" className="text-blue-600 font-bold underline">
                   Fair Play Rules
                 </Link>
-                . Players residing in jurisdictions where skill-based paid contests are restricted
-                may participate only in free lobbies.
+                . All lobbies are competitive skill-based esports events where match results depend
+                strictly on player skill, strategy, and official tournament scoring—never chance,
+                betting, or gambling. In compliance with applicable Indian state laws, residents of{" "}
+                <strong>
+                  Assam, Odisha, Telangana, Nagaland, Sikkim, Andhra Pradesh, and Tamil Nadu
+                </strong>{" "}
+                are not eligible for paid cash-prize contests and may join free community lobbies only.
               </p>
             </section>
 
@@ -69,10 +74,13 @@ export default function TermsAndConditionsPage() {
             </section>
 
             <section className="space-y-1.5">
-              <h2 className="text-base sm:text-lg font-black text-slate-900">4. Payments</h2>
+              <h2 className="text-base sm:text-lg font-black text-slate-900">4. Payments &amp; App Wallet</h2>
               <p>
-                Entry fees are accepted via UPI QR / UPI intent and verified via 12-digit UTR /
-                receipt submission. Refund eligibility is governed strictly by our{" "}
+                Entry fees are accepted via UPI QR / UPI intent (verified via 12-digit UTR /
+                receipt submission) or via pre-loaded Uprising App Wallet balance. App Wallet
+                credits are strictly closed-platform event/refund balances for booking tournaments
+                or requesting verified organizer refunds—they cannot be transferred peer-to-peer.
+                Refund eligibility is governed strictly by our{" "}
                 <Link href="/refund-policy" className="text-blue-600 font-bold underline">
                   Refund Policy
                 </Link>

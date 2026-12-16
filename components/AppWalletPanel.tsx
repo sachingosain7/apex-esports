@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { SUPPORT_WHATSAPP } from "@/lib/config";
+import { CASHFREE_LIVE_ENABLED, SUPPORT_WHATSAPP, UPI_ID, UPI_PAYEE_NAME } from "@/lib/config";
 
 type WalletTx = {
   id: string;
@@ -353,7 +353,7 @@ export function AppWalletPanel({
               </h2>
             </div>
             <p className={`text-xs ${isDark ? "text-slate-300" : "text-amber-900/80"}`}>
-              Use wallet cash to pay for lobbies &amp; tournaments, recharge anytime via Cashfree, or withdraw full/partial balance to Paytm/UPI.
+              Use wallet cash to book any lobby in 1 click with zero extra UPI steps, recharge via UPI, or withdraw balance to Paytm/UPI.
             </p>
           </div>
 
@@ -428,60 +428,139 @@ export function AppWalletPanel({
           </div>
         )}
 
-        {/* Drawer 1: Recharge Wallet via Cashfree */}
+        {/* Drawer 1: Recharge Wallet (Cashfree when live, 1-Tap Zero-Fee UPI Top-Up otherwise) */}
         {activeDrawer === "recharge" && (
-          <form onSubmit={handleRechargeViaCashfree} className={`rounded-xl border p-4 space-y-3 ${subCardBg}`}>
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-black uppercase tracking-wider text-emerald-500">
-                ⚡ Add Cash to Wallet via Cashfree (Auto-Credits Instantly)
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveDrawer("none")}
-                className="text-xs font-bold opacity-60 hover:opacity-100 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {["30", "50", "100", "200", "500"].map((amt) => (
+          CASHFREE_LIVE_ENABLED ? (
+            <form onSubmit={handleRechargeViaCashfree} className={`rounded-xl border p-4 space-y-3 ${subCardBg}`}>
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-black uppercase tracking-wider text-emerald-500">
+                  ⚡ Add Cash to Wallet via Cashfree (Auto-Credits Instantly)
+                </p>
                 <button
-                  key={amt}
                   type="button"
-                  onClick={() => setRechargeAmount(amt)}
-                  className={`px-3 py-1 rounded-lg text-xs font-black border cursor-pointer ${
-                    rechargeAmount === amt
-                      ? "bg-emerald-500 border-emerald-500 text-slate-950"
-                      : isDark
-                      ? "border-white/15 bg-white/5 text-slate-200"
-                      : "border-slate-200 bg-slate-50 text-slate-800"
-                  }`}
+                  onClick={() => setActiveDrawer("none")}
+                  className="text-xs font-bold opacity-60 hover:opacity-100 cursor-pointer"
                 >
-                  +₹{amt}
+                  ✕
                 </button>
-              ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {["30", "50", "100", "200", "500"].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setRechargeAmount(amt)}
+                    className={`px-3 py-1 rounded-lg text-xs font-black border cursor-pointer ${
+                      rechargeAmount === amt
+                        ? "bg-emerald-500 border-emerald-500 text-slate-950"
+                        : isDark
+                        ? "border-white/15 bg-white/5 text-slate-200"
+                        : "border-slate-200 bg-slate-50 text-slate-800"
+                    }`}
+                  >
+                    +₹{amt}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="number"
+                  min={10}
+                  max={20000}
+                  value={rechargeAmount}
+                  onChange={(e) => setRechargeAmount(e.target.value)}
+                  placeholder="Enter amount (min ₹10)"
+                  className={`flex-1 rounded-xl border px-3 py-2 font-mono text-sm font-bold outline-none ${
+                    isDark ? "border-white/15 bg-[#0E1730] text-white" : "border-slate-300 bg-slate-50 text-slate-900"
+                  }`}
+                />
+                <button
+                  type="submit"
+                  disabled={recharging}
+                  className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-5 py-2.5 cursor-pointer disabled:opacity-50"
+                >
+                  {recharging ? "Opening Cashfree…" : `Pay ₹${Number(rechargeAmount) || 0} via Cashfree →`}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className={`rounded-xl border p-4 space-y-3 ${subCardBg}`}>
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-black uppercase tracking-wider text-emerald-500">
+                  ⚡ Load App Wallet via UPI (1 Payment = Multiple Lobbies!)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveDrawer("none")}
+                  className="text-xs font-bold opacity-60 hover:opacity-100 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {["30", "50", "100", "200", "500"].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setRechargeAmount(amt)}
+                    className={`px-3 py-1 rounded-lg text-xs font-black border cursor-pointer ${
+                      rechargeAmount === amt
+                        ? "bg-emerald-500 border-emerald-500 text-slate-950"
+                        : isDark
+                        ? "border-white/15 bg-white/5 text-slate-200"
+                        : "border-slate-200 bg-slate-50 text-slate-800"
+                    }`}
+                  >
+                    +₹{amt}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 items-center">
+                <img
+                  src="/payment-qr.png"
+                  alt="Uprising Esports UPI QR"
+                  className="h-28 w-28 rounded-xl border border-slate-300 bg-white p-1 object-contain shrink-0"
+                />
+                <div className="flex-1 w-full space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={10}
+                      max={20000}
+                      value={rechargeAmount}
+                      onChange={(e) => setRechargeAmount(e.target.value)}
+                      placeholder="Amount (₹)"
+                      className={`w-28 rounded-xl border px-3 py-2 font-mono text-sm font-bold outline-none ${
+                        isDark ? "border-white/15 bg-[#0E1730] text-white" : "border-slate-300 bg-slate-50 text-slate-900"
+                      }`}
+                    />
+                    <span className="font-mono text-xs opacity-80 truncate">UPI: {UPI_ID}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={`upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(UPI_PAYEE_NAME)}&am=${Math.max(10, Math.round(Number(rechargeAmount) || 50))}&cu=INR&tn=${encodeURIComponent("Wallet TopUp")}`}
+                      className="rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs px-4 py-2"
+                    >
+                      📲 Open UPI App (₹{Math.max(10, Math.round(Number(rechargeAmount) || 50))}) →
+                    </a>
+                    <a
+                      href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(
+                        `Hi Uprising Admin, I paid ₹${Math.max(10, Math.round(Number(rechargeAmount) || 50))} to add balance to my App Wallet.\nSquad: ${teamName || "-"}\nEmail: ${email || "-"}\nWhatsApp: ${whatsapp || "-"}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-4 py-2"
+                    >
+                      ✓ Send Proof on WhatsApp
+                    </a>
+                  </div>
+                  <p className="text-[11px] opacity-75">
+                    After sending receipt on WhatsApp, Admin credits your wallet immediately so you can book future lobbies in 1 tap.
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="number"
-                min={10}
-                max={20000}
-                value={rechargeAmount}
-                onChange={(e) => setRechargeAmount(e.target.value)}
-                placeholder="Enter amount (min ₹10)"
-                className={`flex-1 rounded-xl border px-3 py-2 font-mono text-sm font-bold outline-none ${
-                  isDark ? "border-white/15 bg-[#0E1730] text-white" : "border-slate-300 bg-slate-50 text-slate-900"
-                }`}
-              />
-              <button
-                type="submit"
-                disabled={recharging}
-                className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-5 py-2.5 cursor-pointer disabled:opacity-50"
-              >
-                {recharging ? "Opening Cashfree…" : `Pay ₹${Number(rechargeAmount) || 0} via Cashfree →`}
-              </button>
-            </div>
-          </form>
+          )
         )}
 
         {/* Drawer 2: Request Withdrawal (Supports Partial or Full Withdraw) */}

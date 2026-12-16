@@ -37,3 +37,9 @@ export const SUPPORT_WHATSAPP = "919717057552";
 
 /** Slot hold duration in seconds (must match Supabase create_order logic) */
 export const SLOT_HOLD_SECONDS = 600; // 10 minutes
+
+/**
+ * Enable automated Cashfree checkout buttons ONLY when Production Cashfree KYC is Active
+ * and NEXT_PUBLIC_CASHFREE_LIVE="true" is set in Vercel environment variables.
+ */
+export const CASHFREE_LIVE_ENABLED = process.env.NEXT_PUBLIC_CASHFREE_LIVE === "true";
