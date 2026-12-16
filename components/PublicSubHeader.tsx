@@ -6,8 +6,9 @@ export function PublicSubHeader({ activePath }: { activePath?: string }) {
     { href: "/#tournaments", label: "Tournaments", icon: "🏆" },
     { href: "/how-it-works", label: "How it works", icon: "⚡" },
     { href: "/my-tournaments", label: "My registrations", icon: "🔑" },
+    { href: "/comms", label: "Voice & Chat", icon: "🎙️" },
+    { href: "/download-app", label: "Android App", icon: "📱" },
     { href: "/faq", label: "FAQ", icon: "❓" },
-    { href: "/contact-us", label: "Contact", icon: "💬" },
   ];
 
   return (

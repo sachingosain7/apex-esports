@@ -7,6 +7,7 @@ import { MatchIDPSection } from "@/components/MatchIDPSection";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
 import { LobbyCommsHub } from "@/components/LobbyCommsHub";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
+import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 import Link from "next/link";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -31,6 +32,10 @@ type Registration = {
   whatsapp?: string | null;
   is_slot_list_published?: boolean;
   slot_list_image_url?: string | null;
+  event_kind?: string | null;
+  event_status?: string | null;
+  archived_at?: string | null;
+  isPast?: boolean;
 };
 
 type SearchMode = "utr" | "whatsapp";
@@ -70,17 +75,43 @@ function SkeletonCard() {
   );
 }
 
-function RegistrationCard({ reg, onRefresh }: { reg: Registration; onRefresh?: () => void }) {
+function RegistrationCard({
+  reg,
+  isLatest = false,
+  onRefresh,
+}: {
+  reg: Registration;
+  isLatest?: boolean;
+  onRefresh?: () => void;
+}) {
   const [showPoster, setShowPoster] = useState(false);
   const [commsOpen, setCommsOpen] = useState<false | "general" | "private" | "voice">(false);
   const isConfirmed = reg.status.toLowerCase() === "confirmed" || reg.status.toLowerCase() === "approved";
 
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4 shadow-sm">
+    <div
+      className={`rounded-3xl border bg-white p-5 sm:p-6 space-y-4 shadow-sm ${
+        reg.isPast
+          ? "border-slate-200 opacity-85"
+          : isLatest
+          ? "border-amber-300 ring-2 ring-amber-400/25 shadow-md"
+          : "border-slate-200"
+      }`}
+    >
       {/* ── Header ── */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap mb-1">
+          <div className="flex items-center gap-2 flex-wrap mb-1.5">
+            {isLatest && !reg.isPast && (
+              <span className="rounded-full bg-[#FFB800] text-slate-950 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider shadow-2xs">
+                🆕 Latest Booking
+              </span>
+            )}
+            {reg.isPast && (
+              <span className="rounded-full bg-slate-200 text-slate-700 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider">
+                🏁 Past Match
+              </span>
+            )}
             {reg.is_slot_list_published && reg.slot_number ? (
               <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-black text-indigo-900 font-mono shadow-2xs">
                 🎯 Official Slot #{reg.slot_number}
@@ -105,7 +136,17 @@ function RegistrationCard({ reg, onRefresh }: { reg: Registration; onRefresh?: (
             </span>
           </div>
           <h3 className="text-lg font-black text-slate-900 leading-snug">{reg.event_title}</h3>
-          <p className="text-xs text-slate-500 mt-0.5">{toIST(reg.starts_at)} IST</p>
+          <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-600 font-semibold">
+            <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-slate-800 font-bold">
+              <span>📅 Match:</span>
+              <span>{toIST(reg.starts_at)} IST</span>
+            </span>
+            {reg.registered_at && (
+              <span className="text-[11px] text-slate-400">
+                Booked: {toIST(reg.registered_at)}
+              </span>
+            )}
+          </div>
         </div>
 
         <span
@@ -312,6 +353,7 @@ export default function MyTournamentsPage() {
   const [loading, setLoading] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [results, setResults] = useState<Registration[] | null>(null);
+  const [showPastHistory, setShowPastHistory] = useState(false);
   const [pointsModalOpen, setPointsModalOpen] = useState(false);
 
   useEffect(() => {
@@ -369,7 +411,7 @@ export default function MyTournamentsPage() {
                 const eventIds = Array.from(new Set(regRows.map((r) => r.event_id)));
                 const { data: evRows } = await supabase
                   .from("events")
-                  .select("id, title, starts_at, idp_times, start_times, room_id, room_password, whatsapp_group_link, is_slot_list_published, slot_range_start, custom_slot_assignments, slot_list_image_url")
+                  .select("id, kind, status, archived_at, title, starts_at, idp_times, start_times, room_id, room_password, whatsapp_group_link, is_slot_list_published, slot_range_start, custom_slot_assignments, slot_list_image_url")
                   .in("id", eventIds);
 
                 const evMap = new Map((evRows || []).map((e) => [e.id, e]));
@@ -403,6 +445,9 @@ export default function MyTournamentsPage() {
                     amount_paise: r.amount_paise || pay?.amount_paise || 3000,
                     registered_at: r.created_at,
                     whatsapp: r.whatsapp,
+                    event_kind: ev?.kind || null,
+                    event_status: ev?.status || null,
+                    archived_at: ev?.archived_at || null,
                   };
                 });
               }
@@ -440,7 +485,7 @@ export default function MyTournamentsPage() {
               const eventIds = Array.from(new Set(validRegs.map((r) => r.event_id)));
               const { data: evRows } = await supabase
                 .from("events")
-                .select("id, title, starts_at, idp_times, start_times, room_id, room_password, whatsapp_group_link, is_slot_list_published, slot_range_start, custom_slot_assignments, slot_list_image_url")
+                .select("id, kind, status, archived_at, title, starts_at, idp_times, start_times, room_id, room_password, whatsapp_group_link, is_slot_list_published, slot_range_start, custom_slot_assignments, slot_list_image_url")
                 .in("id", eventIds);
 
               const evMap = new Map((evRows || []).map((e) => [e.id, e]));
@@ -474,6 +519,9 @@ export default function MyTournamentsPage() {
                   amount_paise: r.amount_paise || 3000,
                   registered_at: r.created_at,
                   whatsapp: r.whatsapp,
+                  event_kind: ev?.kind || null,
+                  event_status: ev?.status || null,
+                  archived_at: ev?.archived_at || null,
                 };
               });
             }
@@ -502,6 +550,47 @@ export default function MyTournamentsPage() {
         } catch {}
       }
 
+      // Enrich with event lifecycle metadata (so past/3AM-removed lobbies separate cleanly from today's!)
+      if (rows.length > 0) {
+        try {
+          const evIds = Array.from(new Set(rows.map((r) => r.event_id).filter(Boolean)));
+          const { data: evMeta } = await supabase
+            .from("events")
+            .select("id, kind, status, archived_at")
+            .in("id", evIds);
+          const metaMap = new Map((evMeta || []).map((m) => [m.id, m]));
+          const nowMs = Date.now();
+          rows = rows.map((r) => {
+            const meta = metaMap.get(r.event_id);
+            const evKind = meta?.kind ?? r.event_kind ?? "scrim";
+            const evStatus = meta?.status ?? r.event_status ?? "open";
+            const evArchived = meta?.archived_at ?? r.archived_at ?? null;
+            const startMs = new Date(r.starts_at).getTime();
+            const removed3Am = isCompletedLobbyRemovedAfter3Am(
+              {
+                id: r.event_id,
+                kind: evKind,
+                status: evStatus,
+                starts_at: r.starts_at,
+                archived_at: evArchived,
+              },
+              nowMs
+            );
+            const concludedOlder =
+              evStatus === "completed" ||
+              evStatus === "cancelled" ||
+              (!Number.isNaN(startMs) && evStatus !== "live" && nowMs - startMs > 3 * 60 * 60 * 1000 && evKind !== "league");
+            return {
+              ...r,
+              event_kind: evKind,
+              event_status: evStatus,
+              archived_at: evArchived,
+              isPast: Boolean(evArchived) || removed3Am || concludedOlder,
+            };
+          });
+        } catch {}
+      }
+
       setLoading(false);
 
       if (rows.length === 0) {
@@ -509,9 +598,13 @@ export default function MyTournamentsPage() {
         return;
       }
 
-      rows.sort(
-        (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
-      );
+      // Sort NEWEST / ACTIVE first so today's latest booking is strictly ON TOP!
+      rows.sort((a, b) => {
+        if (Boolean(a.isPast) !== Boolean(b.isPast)) return a.isPast ? 1 : -1;
+        const regDiff = new Date(b.registered_at || b.starts_at).getTime() - new Date(a.registered_at || a.starts_at).getTime();
+        if (regDiff !== 0) return regDiff;
+        return new Date(b.starts_at).getTime() - new Date(a.starts_at).getTime();
+      });
       setResults(rows);
 
       // Persist last lookup query across browser reloads
@@ -886,27 +979,81 @@ export default function MyTournamentsPage() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-black text-slate-900 uppercase tracking-wider">
-                    Your Registered Lobbies ({results.length})
-                  </h2>
-                  <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold">
-                    ✓ Verified
-                  </span>
-                </div>
+              (() => {
+                const activeRegs = results.filter((r) => !r.isPast);
+                const pastRegs = results.filter((r) => r.isPast);
 
-                {results.map((reg) => (
-                  <RegistrationCard
-                    key={reg.registration_id}
-                    reg={reg}
-                    onRefresh={() => {
-                      if (mode === "utr") performLookup(utrInput, null);
-                      else performLookup(null, waInput);
-                    }}
-                  />
-                ))}
-              </div>
+                return (
+                  <div className="space-y-5">
+                    {activeRegs.length > 0 ? (
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <h2 className="text-base font-black text-slate-900 uppercase tracking-wider">
+                            Active &amp; Upcoming Lobbies ({activeRegs.length})
+                          </h2>
+                          <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold">
+                            ✓ Latest on Top
+                          </span>
+                        </div>
+
+                        {activeRegs.map((reg, idx) => (
+                          <RegistrationCard
+                            key={reg.registration_id}
+                            reg={reg}
+                            isLatest={idx === 0}
+                            onRefresh={() => {
+                              if (mode === "utr") performLookup(utrInput, null);
+                              else performLookup(null, waInput);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 font-semibold flex items-center justify-between gap-3 flex-wrap">
+                        <span>
+                          No active/upcoming matches right now. Showing your past concluded bookings below.
+                        </span>
+                        <Link
+                          href="/#tournaments"
+                          className="rounded-lg bg-[#0A1128] text-white font-black px-3.5 py-1.5 text-xs shrink-0"
+                        >
+                          Book Today&apos;s Lobby →
+                        </Link>
+                      </div>
+                    )}
+
+                    {pastRegs.length > 0 && (
+                      <div className="space-y-3 pt-2 border-t border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => setShowPastHistory((v) => !v)}
+                          className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 flex items-center justify-between text-xs font-extrabold text-slate-600 cursor-pointer transition-colors"
+                        >
+                          <span>
+                            📂 Past / Completed Match History ({pastRegs.length}) — Old IDPs separated
+                          </span>
+                          <span>{showPastHistory || activeRegs.length === 0 ? "Hide ▲" : "View ▼"}</span>
+                        </button>
+
+                        {(showPastHistory || activeRegs.length === 0) && (
+                          <div className="space-y-4">
+                            {pastRegs.map((reg) => (
+                              <RegistrationCard
+                                key={reg.registration_id}
+                                reg={reg}
+                                onRefresh={() => {
+                                  if (mode === "utr") performLookup(utrInput, null);
+                                  else performLookup(null, waInput);
+                                }}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
             )}
           </div>
         )}

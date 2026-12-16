@@ -8210,10 +8210,10 @@ export default function AdminPage() {
         setActiveTab("generator");
       }
 
-      // Fetch quick metrics
+      // Fetch quick metrics (include kind & archived_at so tournaments aren't hidden by 3AM scrim cleanup)
       const { data: evs } = await supabase
         .from("events")
-        .select("id, filled_slots, entry_fee_paise, status, starts_at");
+        .select("id, kind, filled_slots, entry_fee_paise, status, starts_at, archived_at");
       const { data: pays } = await supabase.from("payments").select("amount_paise, status");
 
       if (evs) {

@@ -1,18 +1,12 @@
 -- ============================================================================
--- APEX ESPORTS — DAILY 3:00 AM IST AUTO-REMOVE COMPLETED LOBBIES ONLY
+-- UPRISING ESPORTS — DAILY 3:00 AM IST AUTO-REMOVE DAILY SCRIM LOBBIES ONLY
+-- (NEVER removes Tournaments or Leagues — ONLY kind = 'scrim' lobbies!)
 -- Run once in Supabase Dashboard -> SQL Editor -> Run
 -- ============================================================================
 
--- 1. Add soft-archive timestamp so completed lobbies are removed from active
---    public & admin lobby lists after 3:00 AM IST WITHOUT destroying historical
---    revenue & registration records inside Payments & UTR!
 ALTER TABLE public.events
   ADD COLUMN IF NOT EXISTS archived_at timestamptz;
 
--- 2. Upgrade auto_update_lobby_statuses() with 3:00 AM IST auto-cleanup
---    Strict rule: ONLY lobbies with status = 'completed' before the latest
---    3:00 AM IST boundary are automatically archived/unpublished.
---    Open, live, draft, and cancelled lobbies are NEVER touched by cleanup.
 DROP FUNCTION IF EXISTS public.auto_update_lobby_statuses();
 CREATE OR REPLACE FUNCTION public.auto_update_lobby_statuses()
 RETURNS void
@@ -45,19 +39,20 @@ BEGIN
     AND archived_at IS NULL;
 
   -- Latest 3:00 AM IST cutoff:
-  -- e.g. at 01:24 AM IST on Dec 12 -> Dec 11 03:00 AM IST
-  --      at 03:01 AM IST on Dec 12 -> Dec 12 03:00 AM IST
+  -- e.g. at Dec 17 01:30 AM IST -> Dec 16 03:00 AM IST (11-1 AM scrim stays live)
+  --      at Dec 17 03:00 AM IST -> Dec 17 03:00 AM IST (ALL Dec 16 scrims removed!)
   v_cutoff_3am_ist := (
     date_trunc('day', (now() AT TIME ZONE 'Asia/Kolkata') - interval '3 hours')
     + interval '3 hours'
   ) AT TIME ZONE 'Asia/Kolkata';
 
-  -- Auto-remove ONLY completed lobbies from before the 3:00 AM IST cutoff
+  -- Auto-remove ALL daily scrim lobbies (open, live, completed, cancelled) from before 3:00 AM IST.
+  -- Multi-day tournaments & leagues (kind IN ('tournament', 'league')) are NEVER touched!
   UPDATE events
   SET
     archived_at = COALESCE(archived_at, now()),
     is_published = false
-  WHERE status = 'completed'
+  WHERE COALESCE(kind, 'scrim') = 'scrim'
     AND archived_at IS NULL
     AND starts_at < v_cutoff_3am_ist;
 END;

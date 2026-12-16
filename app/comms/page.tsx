@@ -64,7 +64,7 @@ function CommsHubContent() {
       if (adminUser) {
         const { data: evRows } = await supabase
           .from("events")
-          .select("id, title, starts_at, status, slot_range_start, custom_slot_assignments")
+          .select("id, kind, title, starts_at, status, slot_range_start, custom_slot_assignments, archived_at")
           .neq("status", "cancelled")
           .order("starts_at", { ascending: false })
           .limit(35);
@@ -187,7 +187,7 @@ function CommsHubContent() {
       const evIds = Array.from(new Set(confirmedRegs.map((r) => r.event_id)));
       const { data: evRows } = await supabase
         .from("events")
-        .select("id, title, starts_at, status, is_slot_list_published, custom_slot_assignments")
+        .select("id, kind, title, starts_at, status, is_slot_list_published, custom_slot_assignments, archived_at")
         .in("id", evIds);
 
       const evMap = new Map((evRows || []).map((e) => [e.id, e]));
@@ -209,7 +209,7 @@ function CommsHubContent() {
         });
       });
 
-      entries.sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+      entries.sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
       setPlayerLobbies(entries);
       setSelectedEventId((prev) => {
         if (requestedEventId && entries.some((e) => e.eventId === requestedEventId)) {

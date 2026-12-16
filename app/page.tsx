@@ -10,7 +10,6 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { InteractivePoster } from "@/components/InteractivePoster";
 import { fetchPosterFallbackMap } from "@/lib/eventPosters";
 import {
-  getLatest3AmIstCutoffMs,
   getNext3AmIstMs,
   isCompletedLobbyRemovedAfter3Am,
   syncAndRemoveCompletedLobbiesAfter3Am,
@@ -1037,6 +1036,13 @@ export default function Home() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const checkoutRef = useRef<HTMLDivElement>(null);
   const eventsRef = useRef<EventRow[] | null>(null);
+  const isAdminRef = useRef(false);
+  const lastFetchAtRef = useRef(0);
+  const realtimeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    isAdminRef.current = isAdmin;
+  }, [isAdmin]);
 
   // ── Auth state & Client Time ──
   useEffect(() => {
@@ -1065,12 +1071,16 @@ export default function Home() {
   // ── Forward declaration for loadRegs ──
   const loadRegsRef = useRef<() => Promise<void>>(async () => {});
 
-  // ── Load events (with automatic 3:00 AM IST completed-lobby removal) ──
+  // ── Load events (with automatic 3:00 AM IST daily scrim removal & high-concurrency safety) ──
   const loadEvents = useCallback(async () => {
+    lastFetchAtRef.current = Date.now();
     const { data, error } = await supabase
       .from("events")
       .select("*")
-      .order("starts_at", { ascending: true });
+      .neq("status", "cancelled")
+      .or("is_published.is.null,is_published.eq.true")
+      .order("starts_at", { ascending: true })
+      .limit(60);
 
     if (error) {
       setErr(error.message);
@@ -1079,22 +1089,15 @@ export default function Home() {
 
     const allRows = (data as EventRow[]) || [];
     const nowMs = Date.now();
-    await syncAndRemoveCompletedLobbiesAfter3Am(allRows, nowMs);
+    // Only admin sessions trigger DB archival writes so 1,000+ public visitors never cause write contention
+    await syncAndRemoveCompletedLobbiesAfter3Am(allRows, nowMs, {
+      canWriteDb: isAdminRef.current,
+    });
 
-    const cutoff3Am = getLatest3AmIstCutoffMs(nowMs);
     setErr(null);
     const published = allRows.filter((e) => {
       if (e.is_published === false || e.archived_at) return false;
       if (isCompletedLobbyRemovedAfter3Am(e, nowMs)) return false;
-
-      // Also auto-remove live lobbies whose Match 3 concluded (>80m after start) once 3 AM IST passes
-      const startMs = e.starts_at ? new Date(e.starts_at).getTime() : 0;
-      const concludedBefore3Am =
-        e.status === "live" &&
-        startMs > 0 &&
-        nowMs >= startMs + 80 * 60 * 1000 &&
-        startMs < cutoff3Am;
-      if (concludedBefore3Am) return false;
 
       return e.status === "open" || e.status === "live";
     });
@@ -1126,13 +1129,20 @@ export default function Home() {
       }
     } catch {}
 
-    // 2. Direct Supabase query fallback on registrations
+    // 2. Direct Supabase query fallback scoped strictly to currently open events (prevents full-table scan!)
     if (combined.length === 0) {
       try {
-        const { data: directData } = await supabase
+        const currentEvs = eventsRef.current || [];
+        const activeIds = currentEvs.map((e) => e.id).filter(Boolean);
+        const query = supabase
           .from("registrations")
           .select("event_id, team_name, whatsapp, status, slot_number, created_at")
-          .in("status", ["confirmed", "pending_approval"]);
+          .in("status", ["confirmed", "pending_approval"])
+          .limit(400);
+        const { data: directData } =
+          activeIds.length > 0
+            ? await query.in("event_id", activeIds)
+            : await query;
         if (directData && Array.isArray(directData)) {
           const currentEvs = eventsRef.current || [];
           combined = directData.map((r: {
@@ -1186,37 +1196,39 @@ export default function Home() {
 
   useEffect(() => {
     loadEvents();
-    loadRegs();
 
-    // Instant cross-tab sync when user registers or host updates in another tab
+    // Debounced + jittered refresh prevents a 1,000-browser thundering-herd spike on DB updates
+    const scheduleJitteredSync = () => {
+      if (realtimeTimerRef.current) return;
+      const jitterMs = 800 + Math.floor(Math.random() * 1400);
+      realtimeTimerRef.current = setTimeout(() => {
+        realtimeTimerRef.current = null;
+        loadEvents();
+      }, jitterMs);
+    };
+
+    // Throttled cross-tab & window focus sync (cooldown 15s)
     const handleStorageOrFocus = () => {
+      if (Date.now() - lastFetchAtRef.current < 15000) return;
       loadEvents();
-      loadRegs();
     };
     window.addEventListener("storage", handleStorageOrFocus);
     window.addEventListener("focus", handleStorageOrFocus);
 
     const ch = supabase
       .channel("apex-realtime-public-board")
-      .on("postgres_changes", { event: "*", schema: "public", table: "events" }, () => {
-        loadEvents();
-        loadRegs();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "registrations" }, () => {
-        loadEvents();
-        loadRegs();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "points_tables" }, () => {
-        loadEvents();
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "events" }, scheduleJitteredSync)
+      .on("postgres_changes", { event: "*", schema: "public", table: "registrations" }, scheduleJitteredSync)
+      .on("postgres_changes", { event: "*", schema: "public", table: "points_tables" }, scheduleJitteredSync)
       .subscribe();
 
     return () => {
+      if (realtimeTimerRef.current) clearTimeout(realtimeTimerRef.current);
       window.removeEventListener("storage", handleStorageOrFocus);
       window.removeEventListener("focus", handleStorageOrFocus);
       supabase.removeChannel(ch);
     };
-  }, [loadEvents, loadRegs]);
+  }, [loadEvents]);
 
   // Schedule automatic refresh right after 3:00 AM IST so completed lobbies disappear live
   useEffect(() => {
@@ -1601,6 +1613,22 @@ export default function Home() {
                     <span>How It Works (Step Guide)</span>
                   </a>
                   <a
+                    href="/comms"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#5865F2]/20 border border-[#5865F2]/40 text-indigo-200 hover:text-white transition-colors"
+                  >
+                    <span className="text-base">🎙️</span>
+                    <span>Lobby Discord Chat &amp; Voice</span>
+                  </a>
+                  <a
+                    href="/download-app"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 hover:text-white font-bold transition-colors"
+                  >
+                    <span className="text-base">📱</span>
+                    <span>Get Android App (.APK Link)</span>
+                  </a>
+                  <a
                     href="/faq"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
@@ -1720,6 +1748,13 @@ export default function Home() {
               >
                 <span>⚡</span>
                 <span>How it works</span>
+              </a>
+              <a
+                href="/download-app"
+                className="upr-shine rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-bold px-4 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm border border-emerald-400/35 transition-all flex items-center gap-1.5"
+              >
+                <span>📱</span>
+                <span>Android App</span>
               </a>
             </div>
           </div>

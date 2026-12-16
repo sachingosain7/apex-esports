@@ -12,6 +12,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/my-tournaments", changeFrequency: "always", priority: 0.9 },
     { path: "/register", changeFrequency: "always", priority: 0.85 },
     { path: "/how-it-works", changeFrequency: "weekly", priority: 0.85 },
+    { path: "/download-app", changeFrequency: "weekly", priority: 0.85 },
+    { path: "/comms", changeFrequency: "always", priority: 0.8 },
     { path: "/faq", changeFrequency: "weekly", priority: 0.8 },
     { path: "/about-us", changeFrequency: "monthly", priority: 0.75 },
     { path: "/fair-play", changeFrequency: "monthly", priority: 0.75 },

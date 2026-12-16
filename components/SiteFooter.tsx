@@ -93,6 +93,18 @@ export function SiteFooter({
                 </Link>
               </li>
               <li>
+                <Link href="/download-app" className="upr-pop-link hover:text-[#FFB800] text-amber-300 font-bold transition-colors inline-flex items-center gap-1.5">
+                  <span>📱</span>
+                  <span>Download Android App</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/comms" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <span>🎙️</span>
+                  <span>Lobby Discord &amp; Voice</span>
+                </Link>
+              </li>
+              <li>
                 <Link href="/my-tournaments" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>🔑</span>
                   <span>My registrations &amp; IDP</span>

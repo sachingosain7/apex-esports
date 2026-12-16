@@ -21,8 +21,10 @@ import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 
 type EvSummary = {
   id: string;
+  kind?: string | null;
   title: string;
   starts_at: string;
+  start_times?: string | null;
   entry_fee_paise: number;
   early_bird_fee_paise: number | null;
   early_bird_slots: number | null;
@@ -186,6 +188,10 @@ interface PhaseAProps {
     status: string;
     pay_status?: string;
     order_id?: string;
+    event_title?: string;
+    starts_at?: string;
+    start_times?: string | null;
+    registered_at?: string;
   } | null;
   isBookingAdditional: boolean;
   onStartAdditionalSlot: () => void;
@@ -353,10 +359,31 @@ function PhaseADetails({
           </div>
 
           <div className="rounded-xl bg-white border border-emerald-200/80 p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div>
+            <div className="space-y-1 min-w-0">
               <p className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">Registered Squad</p>
-              <p className="text-base font-black text-slate-900">{existingRegistration.team_name}</p>
-              <p className="text-xs text-slate-600 font-medium mt-0.5">
+              <p className="text-base font-black text-slate-900 truncate">{existingRegistration.team_name}</p>
+              {existingRegistration.event_title && (
+                <p className="text-xs font-extrabold text-blue-700">
+                  🎮 Lobby: {existingRegistration.event_title}
+                </p>
+              )}
+              {existingRegistration.starts_at && (
+                <p className="text-xs font-bold text-slate-800">
+                  📅 Date &amp; Time:{" "}
+                  {new Date(existingRegistration.starts_at).toLocaleString("en-IN", {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                    hour: "numeric",
+                    minute: "2-digit",
+                    hour12: true,
+                    timeZone: "Asia/Kolkata",
+                  })}{" "}
+                  IST
+                  {existingRegistration.start_times ? ` (${existingRegistration.start_times})` : ""}
+                </p>
+              )}
+              <p className="text-xs text-slate-600 font-medium">
                 Contact: +91 {existingRegistration.whatsapp.replace("+91", "").slice(-10)}
               </p>
             </div>
@@ -1764,6 +1791,10 @@ function RegisterContent() {
     status: string;
     pay_status?: string;
     order_id?: string;
+    event_title?: string;
+    starts_at?: string;
+    start_times?: string | null;
+    registered_at?: string;
   } | null>(null);
   const [isBookingAdditional, setIsBookingAdditional] = useState(false);
 
@@ -1773,12 +1804,26 @@ function RegisterContent() {
     }
   }, []);
 
-  // Restore active booking session across browser reloads
+  // Restore active booking session across browser reloads ONLY if it matches the currently selected lobby(s)
   useEffect(() => {
     try {
+      const requestedIds = eventParam
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
       const saved = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
+        const savedIds: string[] = Array.isArray(parsed.event_ids) ? parsed.event_ids : [];
+        const matchesRequested =
+          requestedIds.length === 0 ||
+          (savedIds.length > 0 && requestedIds.every((id) => savedIds.includes(id)));
+
+        if (!matchesRequested) {
+          // User clicked a DIFFERENT lobby from Home — start fresh checkout instead of showing old booking!
+          return;
+        }
+
         if (parsed.utr && (parsed.phase === "pending_verification" || parsed.phase === "confirmed")) {
           setSubmittedUtr(parsed.utr);
           if (parsed.order_id) {
@@ -1808,7 +1853,7 @@ function RegisterContent() {
         }
       }
     } catch {}
-  }, []);
+  }, [eventParam]);
 
   // Check if current user or saved mobile is already registered in this event
   useEffect(() => {
@@ -1831,6 +1876,10 @@ function RegisterContent() {
             status: match.status || "pending_verification",
             pay_status: match.pay_status || "pending_verification",
             order_id: match.order_id,
+            event_title: events[0].title,
+            starts_at: events[0].starts_at,
+            start_times: events[0].start_times,
+            registered_at: match.submittedAt || match.created_at,
           });
         }
       }
@@ -1855,6 +1904,9 @@ function RegisterContent() {
                 status: checkData.status,
                 pay_status: checkData.pay_status,
                 order_id: checkData.order_id,
+                event_title: events[0].title,
+                starts_at: events[0].starts_at,
+                start_times: events[0].start_times,
               });
             }
           });
@@ -1915,7 +1967,7 @@ function RegisterContent() {
     supabase
       .from("events")
       .select(
-        "id, title, starts_at, entry_fee_paise, early_bird_fee_paise, early_bird_slots, max_slots, filled_slots, status, is_published, whatsapp_group_link"
+        "id, kind, title, starts_at, start_times, entry_fee_paise, early_bird_fee_paise, early_bird_slots, max_slots, filled_slots, status, is_published, archived_at, whatsapp_group_link"
       )
       .in("id", rawIds)
       .then(({ data, error }) => {

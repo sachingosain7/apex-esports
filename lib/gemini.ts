@@ -28,9 +28,14 @@ export interface GeminiExecutionResult {
   data?: any;
 }
 
+// In-memory 10-minute model cache eliminates redundant model-discovery network hops under high load
+let cachedModels: string[] = [];
+let cachedModelsAt = 0;
+const MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
+
 /**
- * Dynamically queries Google's active model catalog and executes generateContent
- * with automated model failover (prevents 404 retired model errors).
+ * Dynamically queries Google's active model catalog (cached 10m) and executes generateContent
+ * with automated model failover & 12s request timeouts for high-concurrency stability.
  */
 export async function executeGeminiGenerateContent(
   apiKey: string,
@@ -41,24 +46,28 @@ export async function executeGeminiGenerateContent(
     "x-goog-api-key": apiKey,
   };
 
-  // 1. Discover active models dynamically from Google
-  let activeModels: string[] = [];
-  try {
-    const listRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-      { headers }
-    );
-    if (listRes.ok) {
-      const listData = await listRes.json();
-      if (Array.isArray(listData?.models)) {
-        activeModels = listData.models
-          .filter((m: { supportedGenerationMethods?: string[] }) =>
-            m.supportedGenerationMethods?.includes("generateContent")
-          )
-          .map((m: { name: string }) => m.name.replace(/^models\//, ""));
+  // 1. Discover active models dynamically from Google (cached 10 minutes)
+  let activeModels: string[] = cachedModels;
+  if (activeModels.length === 0 || Date.now() - cachedModelsAt > MODEL_CACHE_TTL_MS) {
+    try {
+      const listRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+        { headers, signal: AbortSignal.timeout(5000) }
+      );
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        if (Array.isArray(listData?.models)) {
+          activeModels = listData.models
+            .filter((m: { supportedGenerationMethods?: string[] }) =>
+              m.supportedGenerationMethods?.includes("generateContent")
+            )
+            .map((m: { name: string }) => m.name.replace(/^models\//, ""));
+          cachedModels = activeModels;
+          cachedModelsAt = Date.now();
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  }
 
   // 2. Candidate priority list (filtering out retired models like gemini-2.0-flash)
   const priorityList = [
@@ -86,6 +95,7 @@ export async function executeGeminiGenerateContent(
         method: "POST",
         headers,
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(12000),
       });
 
       lastStatus = res.status;
