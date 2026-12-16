@@ -1167,8 +1167,9 @@ export default function Home() {
     window.addEventListener("storage", handleStorageOrFocus);
     window.addEventListener("focus", handleStorageOrFocus);
 
+    const boardChannelId = `apex-realtime-public-board-${Math.random().toString(36).slice(2, 8)}`;
     const ch = supabase
-      .channel("apex-realtime-public-board")
+      .channel(boardChannelId)
       .on("postgres_changes", { event: "*", schema: "public", table: "events" }, scheduleJitteredSync)
       .on("postgres_changes", { event: "*", schema: "public", table: "registrations" }, scheduleJitteredSync)
       .on("postgres_changes", { event: "*", schema: "public", table: "points_tables" }, scheduleJitteredSync)
@@ -1339,23 +1340,23 @@ export default function Home() {
           </Link>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-5 text-sm font-semibold text-slate-300">
-            <a href="#tournaments" className="upr-pop-link hover:text-white transition-colors">
+          <nav className="hidden lg:flex items-center gap-4 text-xs xl:text-sm font-semibold text-slate-300 whitespace-nowrap">
+            <a href="#tournaments" className="upr-pop-link hover:text-white transition-colors whitespace-nowrap">
               Tournaments
             </a>
-            <Link href="/how-it-works" className="upr-pop-link hover:text-white transition-colors">
+            <Link href="/how-it-works" className="upr-pop-link hover:text-white transition-colors whitespace-nowrap">
               How it works
             </Link>
-            <Link href="/my-tournaments" className="upr-pop-link hover:text-white transition-colors flex items-center gap-1">
+            <Link href="/my-tournaments" className="upr-pop-link hover:text-white transition-colors flex items-center gap-1 whitespace-nowrap">
               <span>🔑</span>
               <span>Room ID &amp; Password</span>
             </Link>
-            <Link href="/faq" className="upr-pop-link hover:text-white transition-colors">
+            <Link href="/faq" className="upr-pop-link hover:text-white transition-colors whitespace-nowrap">
               FAQ
             </Link>
             <button
               onClick={() => setUtrModalOpen(true)}
-              className="upr-pop-link hover:text-[#FFB800] transition-colors flex items-center gap-1 cursor-pointer"
+              className="upr-pop-link hover:text-[#FFB800] transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <span>🔍</span>
               <span>Find My Room (UTR)</span>

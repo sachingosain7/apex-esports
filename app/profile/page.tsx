@@ -796,21 +796,37 @@ export default function ProfilePage() {
         </div>
 
         {/* ── Wallet & Compensation Points Card ── */}
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+        <div
+          className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs ${
+            device.isNativeApp
+              ? "border-amber-400/25 bg-[#0E1730] text-white"
+              : "border-amber-200 bg-amber-50/70 text-slate-900"
+          }`}
+        >
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="text-xl">🎁</span>
-              <h2 className="text-sm font-black text-amber-950 uppercase tracking-wider">
+              <h2
+                className={`text-sm font-black uppercase tracking-wider ${
+                  device.isNativeApp ? "text-[#FFB800]" : "text-amber-950"
+                }`}
+              >
                 Wallet &amp; Compensation Points
               </h2>
             </div>
-            <p className="text-xs text-amber-800">
+            <p className={`text-xs ${device.isNativeApp ? "text-slate-300" : "text-amber-800"}`}>
               Points issued for rescheduled matches or host cancellations are saved here and valid across all scrims.
             </p>
           </div>
-          <div className="bg-white border border-amber-300 rounded-xl px-4 py-2 shrink-0 shadow-xs">
+          <div
+            className={`border rounded-xl px-4 py-2 shrink-0 shadow-xs ${
+              device.isNativeApp
+                ? "bg-[#060B19] border-amber-400/35"
+                : "bg-white border-amber-300"
+            }`}
+          >
             <span className="text-[10px] font-extrabold uppercase text-slate-400 block">Active Balance</span>
-            <span className="text-base font-black text-amber-600 font-mono">₹0 Compensation</span>
+            <span className="text-base font-black text-amber-500 font-mono">₹0 Compensation</span>
           </div>
         </div>
 
@@ -821,14 +837,22 @@ export default function ProfilePage() {
         )}
 
         {/* Tab Filters */}
-        <div className="flex gap-2 p-1 rounded-2xl bg-slate-200/80 max-w-md overflow-x-auto no-scrollbar">
+        <div
+          className={`flex gap-2 p-1 rounded-2xl max-w-md overflow-x-auto no-scrollbar ${
+            device.isNativeApp ? "bg-[#0E1730] border border-white/10" : "bg-slate-200/80"
+          }`}
+        >
           {TABS.map((t) => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`flex-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
+              className={`flex-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
                 tab === t.key
-                  ? "bg-white text-slate-950 shadow-sm"
+                  ? device.isNativeApp
+                    ? "bg-[#FFB800] text-slate-950 shadow-sm"
+                    : "bg-white text-slate-950 shadow-sm"
+                  : device.isNativeApp
+                  ? "text-slate-300 hover:text-white"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -844,10 +868,20 @@ export default function ProfilePage() {
             <SkeletonCard />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center space-y-3 shadow-sm">
+          <div
+            className={`rounded-3xl border p-12 text-center space-y-3 shadow-sm ${
+              device.isNativeApp
+                ? "border-white/10 bg-[#0E1730] text-white"
+                : "border-slate-200 bg-white text-slate-900"
+            }`}
+          >
             <span className="text-4xl">🎮</span>
-            <h3 className="text-base font-black text-slate-900">No bookings in this tab</h3>
-            <p className="text-xs text-slate-500">Pick an open tournament from the home page to compete.</p>
+            <h3 className={`text-base font-black ${device.isNativeApp ? "text-white" : "text-slate-900"}`}>
+              No bookings in this tab
+            </h3>
+            <p className={`text-xs ${device.isNativeApp ? "text-slate-400" : "text-slate-500"}`}>
+              Pick an open tournament from the home page to compete.
+            </p>
             <div className="pt-2">
               <Link
                 href="/"

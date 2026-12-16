@@ -286,7 +286,7 @@ export function AISupportBot() {
                 }
               : {
                   position: "fixed",
-                  bottom: device.isNativeApp ? "calc(76px + env(safe-area-inset-bottom))" : "1.25rem",
+                  bottom: device.isNativeApp ? "calc(88px + env(safe-area-inset-bottom))" : "1.25rem",
                   right: "0.85rem",
                   zIndex: 45,
                   touchAction: "none",

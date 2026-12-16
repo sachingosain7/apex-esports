@@ -55,6 +55,11 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const prevIdsRef = useRef<Set<string>>(new Set());
   const initialLoadedRef = useRef(false);
+  const soundEnabledRef = useRef(true);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
 
   useEffect(() => {
     setReadIds(loadReadIds());
@@ -331,7 +336,7 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
         const hasNew = built.some((it) => !prevIdsRef.current.has(it.id));
         if (hasNew) {
           setHasNewPulse(true);
-          if (soundEnabled) {
+          if (soundEnabledRef.current) {
             playAlertTone("join");
           }
         }
@@ -344,7 +349,7 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
     } finally {
       setLoading(false);
     }
-  }, [soundEnabled]);
+  }, []);
 
   useEffect(() => {
     syncNotifications(false);
@@ -353,8 +358,9 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
     window.addEventListener("storage", onSync);
     window.addEventListener("focus", onSync);
 
+    const channelId = `player-bell-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const ch = supabase
-      .channel("player-bell-realtime")
+      .channel(channelId)
       .on("postgres_changes", { event: "*", schema: "public", table: "registrations" }, () => {
         syncNotifications(true);
       })
