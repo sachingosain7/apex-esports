@@ -666,10 +666,30 @@ interface PhaseBProps {
   teamName: string;
   whatsapp?: string;
   onSubmitted: (utr: string) => void;
+  onAutoConfirmed: (utr: string) => void;
   onBack: () => void;
 }
 
-function PhaseBPaying({ order, events, teamName, whatsapp, onSubmitted, onBack }: PhaseBProps) {
+declare global {
+  interface Window {
+    Cashfree?: (opts: { mode: "sandbox" | "production" }) => {
+      checkout: (opts: {
+        paymentSessionId: string;
+        redirectTarget?: "_modal" | "_self" | "_blank";
+      }) => Promise<{ error?: { message?: string }; paymentDetails?: unknown }>;
+    };
+  }
+}
+
+function PhaseBPaying({
+  order,
+  events,
+  teamName,
+  whatsapp,
+  onSubmitted,
+  onAutoConfirmed,
+  onBack,
+}: PhaseBProps) {
   const [utr, setUtr] = useState("");
   const [utrTouched, setUtrTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -680,6 +700,8 @@ function PhaseBPaying({ order, events, teamName, whatsapp, onSubmitted, onBack }
   const [detectedUtrInfo, setDetectedUtrInfo] = useState<string | null>(null);
   const [utrValidationStatus, setUtrValidationStatus] = useState<"idle" | "checking" | "valid" | "duplicate">("idle");
   const [utrErrorMessage, setUtrErrorMessage] = useState<string | null>(null);
+  const [cashfreeBusy, setCashfreeBusy] = useState(false);
+  const [cashfreeMsg, setCashfreeMsg] = useState<string | null>(null);
 
   // Restore saved UTR draft across browser reloads
   useEffect(() => {
@@ -762,6 +784,95 @@ function PhaseBPaying({ order, events, teamName, whatsapp, onSubmitted, onBack }
 
   const secondsLeft = useCountdown(order.expires_at);
   const expired = secondsLeft === 0;
+
+  const handleCashfreePay = async () => {
+    if (cashfreeBusy) return;
+    setCashfreeBusy(true);
+    setCashfreeMsg(null);
+    try {
+      const savedEmail =
+        (typeof window !== "undefined" ? localStorage.getItem("apex_saved_email") : null) ||
+        "captain@uprisingesport.in";
+
+      const createRes = await fetch("/api/payments/create-cashfree-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: order.order_id,
+          teamName,
+          whatsapp,
+          email: savedEmail,
+        }),
+      });
+      const createData = await createRes.json();
+
+      if (!createRes.ok || !createData.success || !createData.paymentSessionId) {
+        setCashfreeMsg(
+          createData.configured === false
+            ? "Cashfree keys not yet enabled on server — please use UPI QR & UTR below."
+            : createData.message || "Could not launch instant payment. Use UPI QR below."
+        );
+        setCashfreeBusy(false);
+        return;
+      }
+
+      // Load Cashfree v3 Web SDK on demand
+      if (!window.Cashfree) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+          script.async = true;
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error("Could not load Cashfree checkout SDK"));
+          document.body.appendChild(script);
+        });
+      }
+
+      if (!window.Cashfree) {
+        throw new Error("Cashfree checkout SDK unavailable");
+      }
+
+      const cf = window.Cashfree({
+        mode: createData.mode === "production" ? "production" : "sandbox",
+      });
+      const result = await cf.checkout({
+        paymentSessionId: createData.paymentSessionId,
+        redirectTarget: "_modal",
+      });
+
+      if (result?.error) {
+        setCashfreeMsg(result.error.message || "Payment cancelled or interrupted.");
+        setCashfreeBusy(false);
+        return;
+      }
+
+      // Verify payment status cleanly server-to-server
+      const verifyRes = await fetch("/api/payments/verify-cashfree", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cfOrderId: createData.cfOrderId,
+          orderId: order.order_id,
+        }),
+      });
+      const verifyData = await verifyRes.json();
+
+      if (verifyData.paid) {
+        onAutoConfirmed(verifyData.utr || createData.cfOrderId);
+      } else {
+        setCashfreeMsg(
+          verifyData.message ||
+            "Payment still processing — wait a moment or check My Tournaments."
+        );
+      }
+    } catch (err: unknown) {
+      setCashfreeMsg(
+        err instanceof Error ? err.message : "Payment could not be completed. Use UPI QR below."
+      );
+    } finally {
+      setCashfreeBusy(false);
+    }
+  };
 
   // Immediately release slot in database when the 10-minute hold window expires
   useEffect(() => {
@@ -1160,6 +1271,46 @@ function PhaseBPaying({ order, events, teamName, whatsapp, onSubmitted, onBack }
             </span>
           </div>
         ))}
+      </div>
+
+      {/* Instant Automated Cashfree Checkout Option */}
+      <div className="rounded-3xl border-2 border-emerald-400/50 bg-gradient-to-br from-[#0A132C] to-[#0E1D3F] p-5 text-white space-y-3 shadow-lg">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 py-0.5 text-[10px] font-black text-emerald-300 uppercase tracking-wider">
+              ⚡ Instant Auto-Verify
+            </span>
+            <h3 className="text-base font-black text-white mt-1">
+              Pay {formatINR(order.total_paise)} Instantly
+            </h3>
+            <p className="text-[11px] text-slate-300">
+              GPay, PhonePe, Paytm UPI, Cards — auto-confirms slot in seconds with zero admin wait.
+            </p>
+          </div>
+          <span className="text-2xl">⚡</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleCashfreePay}
+          disabled={cashfreeBusy}
+          className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-md transition-all active:scale-[0.99] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+        >
+          {cashfreeBusy ? (
+            <>
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-950 border-t-transparent" />
+              <span>Opening Secure Checkout…</span>
+            </>
+          ) : (
+            <span>⚡ Pay {formatINR(order.total_paise)} via Cashfree →</span>
+          )}
+        </button>
+
+        {cashfreeMsg && (
+          <p className="text-[11px] font-semibold text-amber-200 bg-white/5 border border-white/10 rounded-xl px-3 py-2">
+            {cashfreeMsg}
+          </p>
+        )}
       </div>
 
       {/* Payment QR Code Card (ONLY CLEAN QR, NO PERSONAL DETAILS) */}
@@ -1805,6 +1956,24 @@ function RegisterContent() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       setCurrentUrl(window.location.pathname + window.location.search);
+      const sp = new URLSearchParams(window.location.search);
+      const cfOrderId = sp.get("cf_order_id");
+      const orderIdParam = sp.get("order_id");
+      if (cfOrderId && orderIdParam) {
+        fetch("/api/payments/verify-cashfree", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cfOrderId, orderId: orderIdParam }),
+        })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.paid) {
+              setSubmittedUtr(d.utr || cfOrderId);
+              setPhase("confirmed");
+            }
+          })
+          .catch(() => {});
+      }
     }
   }, []);
 
@@ -2243,6 +2412,10 @@ function RegisterContent() {
                 teamName={teamName}
                 whatsapp={whatsapp}
                 onSubmitted={handleUtrSubmitted}
+                onAutoConfirmed={(refUtr) => {
+                  setSubmittedUtr(refUtr);
+                  handlePaymentApproved();
+                }}
                 onBack={handleBack}
               />
             )}
