@@ -135,7 +135,7 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#060B19] text-slate-100 w-full max-w-full overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-[#060B19] text-slate-100 w-full max-w-full overflow-x-clip">
       {/* ── Dedicated Native Top App Bar (Menu Button + Screen Title + Bell + Profile Edit Button) ── */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#080E21]/95 backdrop-blur-xl safe-top w-full">
         <div className="flex items-center justify-between gap-2 px-3 h-14 min-w-0 w-full">

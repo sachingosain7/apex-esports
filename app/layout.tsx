@@ -66,7 +66,7 @@ export default function RootLayout({
       lang="en"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className="dark h-full antialiased"
+      className="dark antialiased"
     >
       <head>
         <script
@@ -81,7 +81,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-full flex flex-col bg-[#0A1128] text-slate-100 w-full max-w-full overflow-x-hidden">
+      <body className="min-h-screen flex flex-col bg-[#0A1128] text-slate-100 w-full max-w-full overflow-x-clip">
         <GlobalVoiceProvider>
           <NativeAppShell>{children}</NativeAppShell>
           <AISupportBot />

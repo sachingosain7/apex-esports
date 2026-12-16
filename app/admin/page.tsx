@@ -8426,7 +8426,7 @@ export default function AdminPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] text-slate-900 flex flex-col lg:flex-row w-full max-w-full overflow-x-hidden">
+    <div className="min-h-screen bg-[#F4F6FB] text-slate-900 flex flex-col lg:flex-row w-full max-w-full overflow-x-clip">
       {toast && <Toast message={toast.message} type={toast.type} />}
 
       {/* Mobile sidebar overlay */}
@@ -8552,7 +8552,7 @@ export default function AdminPage() {
       </aside>
 
       {/* Main Content Area */}
-      <div className="lg:ml-64 flex-1 min-h-screen flex flex-col w-full max-w-full overflow-x-hidden">
+      <div className="lg:ml-64 flex-1 min-h-screen flex flex-col w-full max-w-full overflow-x-clip">
         {/* Top Header (Midnight Navy) */}
         <header className="sticky top-0 z-30 bg-[#0A1128] text-white border-b border-white/10 px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">

@@ -1292,7 +1292,7 @@ export default function Home() {
   ];
 
   return (
-    <div id="top" className="min-h-screen bg-[#0A1128] text-slate-900 flex flex-col w-full max-w-full overflow-x-hidden">
+    <div id="top" className="min-h-screen bg-[#0A1128] text-slate-900 flex flex-col w-full max-w-full overflow-x-clip">
       {device.isNativeApp ? (
         <NativeHomeView
           events={events}
@@ -1810,7 +1810,7 @@ export default function Home() {
       {/* ────────────────────────────────────────────────────────────────────── */}
       {/* 4. Main Content Area (Crisp Light Canvas `#F4F6FB` - Exactly like Reference) */}
       {/* ────────────────────────────────────────────────────────────────────── */}
-      <main className="bg-[#F4F6FB] flex-1 py-6 sm:py-12 pb-36 sm:pb-28 border-t border-slate-200 w-full max-w-full overflow-x-hidden">
+      <main className="bg-[#F4F6FB] flex-1 py-6 sm:py-12 pb-36 sm:pb-28 border-t border-slate-200 w-full max-w-full overflow-x-clip">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 space-y-6 sm:space-y-8 w-full min-w-0">
           {/* Error Banner */}
           {err && (
