@@ -26,6 +26,7 @@ import {
 } from "@/lib/lobbyComms";
 import { sortVoicePeers } from "@/lib/webrtcVoice";
 import { useGlobalVoice } from "@/components/GlobalVoiceProvider";
+import { useDeviceProfile } from "@/lib/deviceCompat";
 
 export interface DiscordServerItem {
   id: string;
@@ -80,6 +81,7 @@ export function LobbyCommsHub({
   defaultTab = "general",
   onIncomingCallNotify,
 }: LobbyCommsHubProps) {
+  const device = useDeviceProfile();
   const isAdmin = mode === "admin";
   const myPeerId = isAdmin ? "HOST_ADMIN" : registrationId || `guest_${eventId}`;
   const myDisplayName = isAdmin ? "HOST / OWNER" : teamName;
@@ -1013,7 +1015,11 @@ export function LobbyCommsHub({
   );
 
   const outerWrapper = embedded
-    ? "bg-[#313338] border border-slate-800 rounded-3xl overflow-hidden shadow-xl flex h-[78vh] min-h-[540px] max-h-[840px] text-white"
+    ? `bg-[#313338] border border-slate-800 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl flex text-white ${
+        device.isNativeApp
+          ? "h-[calc(100dvh-146px)] min-h-[420px]"
+          : "h-[78vh] min-h-[540px] max-h-[840px]"
+      }`
     : "fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-150";
 
   const modalShell = embedded
@@ -1042,7 +1048,7 @@ export function LobbyCommsHub({
       {/* Right Main Discord Stage */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#313338]">
         {/* Top Channel Header */}
-        <div className="bg-[#2B2D31] border-b border-black/25 px-3 sm:px-4 py-2.5 shrink-0 safe-top">
+        <div className={`bg-[#2B2D31] border-b border-black/25 px-3 sm:px-4 py-2.5 shrink-0 ${embedded ? "" : "safe-top"}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <button

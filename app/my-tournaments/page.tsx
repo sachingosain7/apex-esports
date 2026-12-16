@@ -8,6 +8,7 @@ import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
 import { LobbyCommsHub } from "@/components/LobbyCommsHub";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
+import { useDeviceProfile } from "@/lib/deviceCompat";
 import Link from "next/link";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -90,7 +91,7 @@ function RegistrationCard({
 
   return (
     <div
-      className={`rounded-3xl border bg-white p-5 sm:p-6 space-y-4 shadow-sm ${
+      className={`rounded-3xl border bg-white text-slate-900 p-5 sm:p-6 space-y-4 shadow-sm ${
         reg.isPast
           ? "border-slate-200 opacity-85"
           : isLatest
@@ -343,6 +344,7 @@ function RegistrationCard({
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function MyTournamentsPage() {
+  const device = useDeviceProfile();
   const [mode, setMode] = useState<SearchMode>("utr");
   const [utrInput, setUtrInput] = useState("");
   const [waInput, setWaInput] = useState("");
@@ -735,9 +737,13 @@ export default function MyTournamentsPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] flex flex-col text-slate-900 pb-20">
-      {/* ── Navbar (2026 Mobile-Safe Glass Header — zero overlapping words) ── */}
-      <header className="sticky top-0 z-30 border-b border-white/10 upr-glass-nav text-white w-full safe-top">
+    <div
+      className={`min-h-screen flex flex-col pb-24 ${
+        device.isNativeApp ? "bg-[#060B19] text-slate-100" : "bg-[#F4F6FB] text-slate-900"
+      }`}
+    >
+      {/* ── Navbar (Web Only; Native App uses NativeAppShell Header) ── */}
+      <header className="upr-web-only sticky top-0 z-30 border-b border-white/10 upr-glass-nav text-white w-full safe-top">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 sm:px-6 py-3 min-w-0">
           <Link href="/" className="upr-logo-wrap flex items-center gap-2 font-black text-sm sm:text-lg min-w-0 shrink">
             <img
@@ -805,23 +811,37 @@ export default function MyTournamentsPage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+      <main className="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-12 space-y-6 sm:space-y-8">
         {/* ── Title Banner ── */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
+          <div
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold ${
+              device.isNativeApp
+                ? "border-amber-400/35 bg-amber-400/15 text-[#FFB800]"
+                : "border-blue-200 bg-blue-50 text-blue-700"
+            }`}
+          >
             <span>🔑 LIVE 3-MATCH IDP PORTAL</span>
           </div>
-          <h1 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
+          <h1
+            className={`text-2xl sm:text-4xl font-black tracking-tight ${
+              device.isNativeApp ? "text-white" : "text-slate-900"
+            }`}
+          >
             Find Your Room Credentials
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+          <p
+            className={`text-xs sm:text-sm max-w-md mx-auto ${
+              device.isNativeApp ? "text-slate-300" : "text-slate-500"
+            }`}
+          >
             Enter your 12-digit UPI UTR or WhatsApp number to unlock your 3-Match Room ID,
             Password &amp; Official Lobby WhatsApp Group.
           </p>
         </div>
 
         {/* ── Lookup Form Card ── */}
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-xl space-y-5">
+        <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-8 shadow-xl space-y-5 text-slate-900">
           {/* Mode Toggle */}
           <div className="flex rounded-2xl bg-slate-100 p-1">
             <button
@@ -988,7 +1008,11 @@ export default function MyTournamentsPage() {
                     {activeRegs.length > 0 ? (
                       <div className="space-y-4">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <h2 className="text-base font-black text-slate-900 uppercase tracking-wider">
+                          <h2
+                            className={`text-base font-black uppercase tracking-wider ${
+                              device.isNativeApp ? "text-white" : "text-slate-900"
+                            }`}
+                          >
                             Active &amp; Upcoming Lobbies ({activeRegs.length})
                           </h2>
                           <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold">

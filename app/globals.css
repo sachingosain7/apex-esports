@@ -398,3 +398,16 @@ html[data-os="ios"] button {
   padding-left: max(12px, env(safe-area-inset-left));
   padding-right: max(12px, env(safe-area-inset-right));
 }
+
+/* Strict isolation helpers between Desktop/Mobile Website UI and Native Android APK UI */
+html[data-native="true"] .upr-web-only {
+  display: none !important;
+}
+html:not([data-native="true"]) .upr-native-only {
+  display: none !important;
+}
+html[data-native="true"] body {
+  background: #060B19;
+  color: #F8FAFC;
+  overscroll-behavior-y: contain;
+}

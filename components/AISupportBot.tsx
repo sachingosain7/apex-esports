@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
+import { useDeviceProfile } from "@/lib/deviceCompat";
 
 interface ChatMessage {
   id: string;
@@ -26,6 +27,7 @@ const QUICK_ACTIONS = [
 
 export function AISupportBot() {
   const pathname = usePathname();
+  const device = useDeviceProfile();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -252,8 +254,12 @@ export function AISupportBot() {
     setPosition(null);
   };
 
-  // Do not render the customer support floating bot inside admin or active Discord comms chat
-  if (pathname?.startsWith("/admin") || pathname?.startsWith("/comms")) {
+  // Do not render the customer support floating bot inside admin, comms, or native checkout
+  if (
+    pathname?.startsWith("/admin") ||
+    pathname?.startsWith("/comms") ||
+    (device.isNativeApp && pathname?.startsWith("/register"))
+  ) {
     return null;
   }
 
@@ -280,8 +286,8 @@ export function AISupportBot() {
                 }
               : {
                   position: "fixed",
-                  bottom: "1.25rem",
-                  right: "1.25rem",
+                  bottom: device.isNativeApp ? "calc(76px + env(safe-area-inset-bottom))" : "1.25rem",
+                  right: "0.85rem",
                   zIndex: 45,
                   touchAction: "none",
                   userSelect: "none",

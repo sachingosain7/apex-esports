@@ -13,7 +13,7 @@ export function SiteFooter({
   onOpenUtrModal?: () => void;
 }) {
   return (
-    <>
+    <div className="upr-web-only">
       {showPreFooter && (
         <section className="bg-gradient-to-r from-[#0F1B3D] via-[#13224A] to-[#0A1128] border-t border-slate-800/80 text-white">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
@@ -237,6 +237,6 @@ export function SiteFooter({
           </a>
         </div>
       </footer>
-    </>
+    </div>
   );
 }

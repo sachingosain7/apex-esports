@@ -4,6 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { MatchIDPSection } from "@/components/MatchIDPSection";
+import { useDeviceProfile } from "@/lib/deviceCompat";
+import {
+  AVATAR_EMOJIS,
+  DEFAULT_PLAYER_PROFILE,
+  PLAYER_ROLES,
+  PlayerProfileData,
+  PlayerRole,
+  loadLocalPlayerProfile,
+  loadSyncedPlayerProfile,
+  saveSyncedPlayerProfile,
+} from "@/lib/playerProfile";
 import Link from "next/link";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -279,12 +290,20 @@ function RegistrationCard({
 type TabFilter = "all" | "upcoming" | "past" | "pending";
 
 export default function ProfilePage() {
+  const device = useDeviceProfile();
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [regs, setRegs] = useState<MyRegistration[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [err] = useState<string | null>(null);
   const [tab, setTab] = useState<TabFilter>("all");
   const [nowMs, setNowMs] = useState(0);
+
+  // Editable Esports Gamer Profile state
+  const [profile, setProfile] = useState<PlayerProfileData>(DEFAULT_PLAYER_PROFILE);
+  const [draftProfile, setDraftProfile] = useState<PlayerProfileData>(DEFAULT_PLAYER_PROFILE);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadRegistrations = useCallback(async () => {
     let regData: any[] = [];
@@ -434,16 +453,22 @@ export default function ProfilePage() {
 
   useEffect(() => {
     setNowMs(Date.now());
-    supabase.auth.getUser().then(async ({ data }) => {
-      const email = data.user?.email ?? null;
-      setUserEmail(email);
-      if (data.user) {
-        const { data: roles } = await supabase
-          .from("admin_roles")
-          .select("role")
-          .eq("user_id", data.user.id);
-        setIsAdmin((roles && roles.length > 0) ?? false);
+    const localInit = loadLocalPlayerProfile();
+    setProfile(localInit);
+    setDraftProfile(localInit);
+
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("edit") === "1") {
+        setEditingProfile(true);
       }
+    }
+
+    loadSyncedPlayerProfile().then((synced) => {
+      setUserEmail(synced.email);
+      setIsAdmin(synced.isAdmin);
+      setProfile(synced.profile);
+      setDraftProfile(synced.profile);
     });
     loadRegistrations();
 
@@ -458,6 +483,33 @@ export default function ProfilePage() {
       window.removeEventListener("focus", handleSync);
     };
   }, [loadRegistrations]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    setProfileFeedback(null);
+
+    const res = await saveSyncedPlayerProfile(draftProfile);
+    const updated = loadLocalPlayerProfile();
+    setProfile(updated);
+    setDraftProfile(updated);
+    setSavingProfile(false);
+
+    if (res.error) {
+      setProfileFeedback({
+        ok: true,
+        text: `Saved on this device (${res.error}). Auto-fill ready for next registration!`,
+      });
+    } else {
+      setProfileFeedback({
+        ok: true,
+        text: res.savedToCloud
+          ? "Profile updated & synced to your account! Checkout will auto-fill your Squad & WhatsApp."
+          : "Profile saved on this device! Sign in anytime to sync across devices.",
+      });
+    }
+    setEditingProfile(false);
+  };
 
   const filtered = (regs ?? []).filter((r) => {
     const isPast = nowMs > 0 && new Date(r.event_starts_at).getTime() < nowMs;
@@ -474,30 +526,14 @@ export default function ProfilePage() {
     { key: "pending", label: "Pending" },
   ];
 
-  if (!userEmail && (!regs || regs.length === 0)) {
-    return (
-      <div className="min-h-screen bg-[#F4F6FB] flex flex-col items-center justify-center p-4 text-center">
-        <div className="max-w-md w-full rounded-3xl bg-white border border-slate-200 p-8 shadow-xl space-y-4">
-          <span className="text-4xl">👤</span>
-          <h1 className="text-xl font-black text-slate-900">Sign in to view your bookings</h1>
-          <p className="text-xs text-slate-500">
-            Sign in to view your registrations, 3-Match IDP, and WhatsApp groups.
-          </p>
-          <Link
-            href="/login?next=/profile"
-            className="w-full py-3 rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-sm block"
-          >
-            Sign In →
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-[#F4F6FB] flex flex-col text-slate-900 pb-20">
-      {/* ── Navbar ── */}
-      <header className="sticky top-0 z-30 border-b border-white/10 upr-glass-nav text-white safe-top">
+    <div
+      className={`min-h-screen flex flex-col pb-24 ${
+        device.isNativeApp ? "bg-[#060B19] text-slate-100" : "bg-[#F4F6FB] text-slate-900"
+      }`}
+    >
+      {/* ── Navbar (Web Only; Native App uses NativeAppShell Header) ── */}
+      <header className="upr-web-only sticky top-0 z-30 border-b border-white/10 upr-glass-nav text-white safe-top">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 sm:px-6 py-3 min-w-0">
           <Link href="/" className="upr-logo-wrap flex items-center gap-2 font-black text-base sm:text-lg min-w-0 shrink">
             <img
@@ -533,12 +569,230 @@ export default function ProfilePage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">My Bookings</h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Manage your registered squads, 3-match custom rooms, and official lobby groups.
-          </p>
+      <main className="flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-10 space-y-5">
+        {/* ── Gamer Identity Card & Inline Profile Editor ── */}
+        <section className="rounded-3xl border border-amber-400/30 bg-gradient-to-br from-[#0F1B3B] via-[#0B142C] to-[#080E21] text-white p-4 sm:p-6 shadow-xl space-y-4">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-14 h-14 rounded-2xl bg-[#FFB800] text-slate-950 text-3xl flex items-center justify-center shadow-lg shrink-0">
+                {profile.avatarEmoji || "🦅"}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-lg sm:text-xl font-black text-white truncate">
+                    {profile.displayName || profile.ign || (userEmail ? userEmail.split("@")[0] : "Uprising Captain")}
+                  </h1>
+                  <span className="rounded-full bg-amber-400/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black text-[#FFB800]">
+                    {profile.role}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 font-semibold truncate mt-0.5">
+                  {profile.ign ? `BGMI IGN: ${profile.ign}` : "Tap Edit Profile to add your BGMI IGN & UID"}
+                  {profile.bgmiUid ? ` · UID ${profile.bgmiUid}` : ""}
+                </p>
+                {profile.squadName && (
+                  <p className="text-[11px] text-emerald-300 font-bold truncate mt-0.5">
+                    🛡️ Default Squad: {profile.squadName}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftProfile(profile);
+                  setEditingProfile((v) => !v);
+                  setProfileFeedback(null);
+                }}
+                className="rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-3.5 py-2 text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+              >
+                {editingProfile ? "Cancel" : "✏️ Edit Profile"}
+              </button>
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 font-black px-3.5 py-2 text-xs"
+                >
+                  ⚡ Admin Panel
+                </Link>
+              )}
+              {!userEmail ? (
+                <Link
+                  href="/login?next=/profile"
+                  className="rounded-xl bg-white/10 border border-white/20 text-white font-bold px-3.5 py-2 text-xs"
+                >
+                  Sign In
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await supabase.auth.signOut();
+                    window.location.href = "/";
+                  }}
+                  className="rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-200 font-bold px-3 py-2 text-xs cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              )}
+            </div>
+          </div>
+
+          {profileFeedback && (
+            <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-bold text-emerald-200">
+              ✓ {profileFeedback.text}
+            </div>
+          )}
+
+          {editingProfile && (
+            <form onSubmit={handleSaveProfile} className="pt-3 border-t border-white/10 space-y-3.5">
+              {/* Avatar Emoji Picker */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-300">
+                  Choose Player Emblem
+                </label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {AVATAR_EMOJIS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => setDraftProfile((p) => ({ ...p, avatarEmoji: em }))}
+                      className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center border transition-all cursor-pointer ${
+                        draftProfile.avatarEmoji === em
+                          ? "bg-[#FFB800] border-[#FFB800] scale-105 shadow-md"
+                          : "bg-white/5 border-white/15 hover:bg-white/10"
+                      }`}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-300">Display Name</label>
+                  <input
+                    type="text"
+                    value={draftProfile.displayName}
+                    onChange={(e) => setDraftProfile((p) => ({ ...p, displayName: e.target.value }))}
+                    placeholder="e.g. Sachin"
+                    maxLength={40}
+                    className="w-full rounded-xl border border-white/15 bg-[#060B19] px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#FFB800]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-300">BGMI In-Game Name (IGN)</label>
+                  <input
+                    type="text"
+                    value={draftProfile.ign}
+                    onChange={(e) => setDraftProfile((p) => ({ ...p, ign: e.target.value }))}
+                    placeholder="e.g. UPRxSHADOW"
+                    maxLength={32}
+                    className="w-full rounded-xl border border-white/15 bg-[#060B19] px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#FFB800]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-300">BGMI Character UID</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={draftProfile.bgmiUid}
+                    onChange={(e) =>
+                      setDraftProfile((p) => ({
+                        ...p,
+                        bgmiUid: e.target.value.replace(/\D/g, "").slice(0, 14),
+                      }))
+                    }
+                    placeholder="e.g. 5123456789"
+                    className="w-full rounded-xl border border-white/15 bg-[#060B19] px-3 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#FFB800]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-300">
+                    Default Squad / Clan Name (Auto-fills booking)
+                  </label>
+                  <input
+                    type="text"
+                    value={draftProfile.squadName}
+                    onChange={(e) => setDraftProfile((p) => ({ ...p, squadName: e.target.value }))}
+                    placeholder="e.g. Uprising Originals"
+                    maxLength={40}
+                    className="w-full rounded-xl border border-white/15 bg-[#060B19] px-3 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#FFB800]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-300">Primary Squad Role</label>
+                  <select
+                    value={draftProfile.role}
+                    onChange={(e) =>
+                      setDraftProfile((p) => ({ ...p, role: e.target.value as PlayerRole }))
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-[#060B19] px-3 py-2.5 text-sm font-bold text-white outline-none focus:border-[#FFB800]"
+                  >
+                    {PLAYER_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-300">WhatsApp Number (10 digits)</label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    value={draftProfile.whatsapp}
+                    onChange={(e) =>
+                      setDraftProfile((p) => ({
+                        ...p,
+                        whatsapp: e.target.value.replace(/\D/g, "").slice(0, 10),
+                      }))
+                    }
+                    placeholder="e.g. 9876543210"
+                    maxLength={10}
+                    className="w-full rounded-xl border border-white/15 bg-[#060B19] px-3 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#FFB800]"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg cursor-pointer disabled:opacity-50"
+              >
+                {savingProfile ? "Saving Profile…" : "💾 Save Profile Details"}
+              </button>
+            </form>
+          )}
+        </section>
+
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h2
+              className={`text-xl sm:text-2xl font-black ${
+                device.isNativeApp ? "text-white" : "text-slate-900"
+              }`}
+            >
+              My Bookings &amp; IDP
+            </h2>
+            <p className={`text-xs sm:text-sm mt-0.5 ${device.isNativeApp ? "text-slate-400" : "text-slate-500"}`}>
+              Manage your registered squads, 3-match custom rooms, and official lobby groups.
+            </p>
+          </div>
+          <Link
+            href="/my-tournaments"
+            className="rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-400 px-3 py-1.5 text-xs font-black"
+          >
+            🔍 Search by UTR
+          </Link>
         </div>
 
         {/* ── Wallet & Compensation Points Card ── */}

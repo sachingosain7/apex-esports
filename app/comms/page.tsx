@@ -9,6 +9,7 @@ import { LobbyCommsHub, DiscordServerItem } from "@/components/LobbyCommsHub";
 import { VerifiedSquadSummary } from "@/lib/lobbyComms";
 import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
+import { useDeviceProfile } from "@/lib/deviceCompat";
 
 interface PlayerLobbyEntry {
   eventId: string;
@@ -30,6 +31,7 @@ interface AdminLobbyEntry {
 
 function CommsHubContent() {
   const searchParams = useSearchParams();
+  const device = useDeviceProfile();
   const requestedEventId = searchParams.get("event") || "";
 
   const [loading, setLoading] = useState(true);
@@ -274,8 +276,9 @@ function CommsHubContent() {
 
   return (
     <div className="min-h-screen bg-[#1E1F22] text-white flex flex-col">
-      {/* ── Top Bar ── */}
-      <header className="bg-[#0A1128] border-b border-white/10 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 shrink-0">
+      {/* ── Top Bar (Web Only; Native App uses NativeAppShell Header) ── */}
+      {!device.isNativeApp && (
+      <header className="upr-web-only bg-[#0A1128] border-b border-white/10 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link href="/" className="flex items-center gap-1.5 font-black text-base text-white shrink-0">
             <span className="text-[#FFB800]">◆</span>
@@ -310,6 +313,7 @@ function CommsHubContent() {
           </Link>
         </div>
       </header>
+      )}
 
       {/* ── Main Content ── */}
       <main className="flex-1 p-2 sm:p-4 max-w-7xl w-full mx-auto flex flex-col">

@@ -650,7 +650,10 @@ export function GlobalVoiceProvider({ children }: { children: React.ReactNode })
                 }
               : {
                   position: "fixed",
-                  top: device.formFactor === "mobile" ? "max(68px, env(safe-area-inset-top))" : "76px",
+                  top:
+                    device.isNativeApp || device.formFactor === "mobile"
+                      ? "calc(64px + env(safe-area-inset-top))"
+                      : "76px",
                   right: "12px",
                   zIndex: 80,
                   touchAction: "none",

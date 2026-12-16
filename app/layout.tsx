@@ -3,6 +3,7 @@ import "./globals.css";
 import { ORG_NAME, ORG_TAGLINE, SITE_URL } from "@/lib/config";
 import { AISupportBot } from "@/components/AISupportBot";
 import { GlobalVoiceProvider } from "@/components/GlobalVoiceProvider";
+import { NativeAppShell } from "@/components/NativeAppShell";
 
 export const viewport: Viewport = {
   themeColor: "#0A1128",
@@ -68,6 +69,11 @@ export default function RootLayout({
       className="dark h-full antialiased"
     >
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var ua=navigator.userAgent||"";var sp=new URLSearchParams(location.search);var q=sp.get("native");if(q==="1")sessionStorage.setItem("upr_native_mode","1");else if(q==="0")sessionStorage.removeItem("upr_native_mode");if(/UprisingEsportsApp/i.test(ua)||!!window.UprisingNative||sessionStorage.getItem("upr_native_mode")==="1"){document.documentElement.setAttribute("data-native","true");}}catch(e){}})();`,
+          }}
+        />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -77,7 +83,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-[#0A1128] text-slate-100 w-full max-w-full overflow-x-hidden">
         <GlobalVoiceProvider>
-          {children}
+          <NativeAppShell>{children}</NativeAppShell>
           <AISupportBot />
         </GlobalVoiceProvider>
       </body>

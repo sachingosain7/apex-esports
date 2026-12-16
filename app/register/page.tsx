@@ -14,6 +14,8 @@ import Link from "next/link";
 import { extractLobbyLabel } from "@/lib/matchIdp";
 import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
+import { useDeviceProfile } from "@/lib/deviceCompat";
+import { loadLocalPlayerProfile } from "@/lib/playerProfile";
 
 // ─────────────────────────────────────────────
 // Types
@@ -240,12 +242,13 @@ function PhaseADetails({
     } catch {}
   };
 
-  // Auto-load saved team details on mount (only if not booking an additional slot)
+  // Auto-load saved team details & gamer profile on mount (only if not booking an additional slot)
   useEffect(() => {
     try {
+      const prof = loadLocalPlayerProfile();
       if (!isBookingAdditional) {
-        const savedTeam = localStorage.getItem(LOCAL_STORAGE_TEAM_KEY);
-        const savedWa = localStorage.getItem(LOCAL_STORAGE_WA_KEY);
+        const savedTeam = localStorage.getItem(LOCAL_STORAGE_TEAM_KEY) || prof.squadName;
+        const savedWa = localStorage.getItem(LOCAL_STORAGE_WA_KEY) || prof.whatsapp;
         if (savedTeam) setTeamName(savedTeam);
         if (savedWa) setWhatsapp(savedWa);
         if (savedTeam || savedWa) {
@@ -253,7 +256,7 @@ function PhaseADetails({
         }
       } else {
         // Pre-fill phone but require a new team name
-        const savedWa = localStorage.getItem(LOCAL_STORAGE_WA_KEY);
+        const savedWa = localStorage.getItem(LOCAL_STORAGE_WA_KEY) || prof.whatsapp;
         if (savedWa) setWhatsapp(savedWa);
       }
     } catch {
@@ -1769,6 +1772,7 @@ function PhaseCSuccess({ utr, events, teamName, onBookAdditional }: PhaseCProps)
 const ACTIVE_SESSION_STORAGE_KEY = "apex_active_booking_session";
 
 function RegisterContent() {
+  const device = useDeviceProfile();
   const searchParams = useSearchParams();
   const eventParam = searchParams.get("e") || searchParams.get("event") || searchParams.get("resume") || "";
 
@@ -2176,9 +2180,9 @@ function RegisterContent() {
   }, [order]);
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] flex flex-col">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 upr-glass-nav text-white safe-top">
+    <div className={`min-h-screen flex flex-col ${device.isNativeApp ? "bg-[#060B19]" : "bg-[#F4F6FB]"}`}>
+      {/* Top Navbar (Web Only; Native App uses NativeAppShell Header) */}
+      <header className="upr-web-only sticky top-0 z-30 border-b border-white/10 upr-glass-nav text-white safe-top">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-3 sm:px-4 py-3 min-w-0">
           <Link href="/" className="upr-logo-wrap flex items-center gap-2 font-black text-base sm:text-lg min-w-0 shrink">
             <img

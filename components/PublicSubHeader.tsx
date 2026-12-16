@@ -12,7 +12,7 @@ export function PublicSubHeader({ activePath }: { activePath?: string }) {
   ];
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0A1128]/95 backdrop-blur-md text-white w-full">
+    <header className="upr-web-only sticky top-0 z-30 border-b border-white/10 bg-[#0A1128]/95 backdrop-blur-md text-white w-full">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-3 sm:px-6 py-3 gap-2 sm:gap-4">
         <Link
           href="/"

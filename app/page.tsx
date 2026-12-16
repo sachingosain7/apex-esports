@@ -9,6 +9,9 @@ import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { SiteFooter } from "@/components/SiteFooter";
 import { InteractivePoster } from "@/components/InteractivePoster";
+import { NativeHomeView } from "@/components/NativeHomeView";
+import { useDeviceProfile } from "@/lib/deviceCompat";
+import type { EventRow, FilterKind, PublicReg, SortMode } from "@/lib/lobbyTypes";
 import { fetchPosterFallbackMap } from "@/lib/eventPosters";
 import {
   getNext3AmIstMs,
@@ -17,61 +20,8 @@ import {
 } from "@/lib/lobbyLifecycle";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Types
+// Types (imported from @/lib/lobbyTypes)
 // ─────────────────────────────────────────────────────────────────────────────
-
-type EventRow = {
-  id: string;
-  kind: "scrim" | "tournament" | "league";
-  title: string;
-  mode: string | null;
-  maps: string[];
-  starts_at: string;
-  entry_fee_paise: number;
-  early_bird_fee_paise: number | null;
-  early_bird_slots: number | null;
-  prize_pool_paise: number;
-  max_slots: number;
-  filled_slots: number;
-  idp_times: string | null;
-  start_times: string | null;
-  is_published?: boolean;
-  status: string;
-  whatsapp_group_link?: string | null;
-  is_slot_list_published?: boolean;
-  slot_range_start?: number;
-  slot_range_end?: number;
-  custom_slot_assignments?: Record<string, number> | null;
-  top_teams?: {
-    first?: string;
-    second?: string;
-    third?: string;
-    fourth?: string;
-  } | null;
-  final_points_table_url?: string | null;
-  prize_distribution?: {
-    first?: number;
-    second?: number;
-    third?: number;
-    fourth?: number;
-  } | null;
-  slot_list_image_url?: string | null;
-  poster_url?: string | null;
-  archived_at?: string | null;
-};
-
-type PublicReg = {
-  event_id: string;
-  team_name: string;
-  masked_whatsapp: string;
-  status: string;
-  created_at: string;
-  slot_number?: number | null;
-  is_slot_list_published?: boolean;
-};
-
-type FilterKind = "all" | "scrim" | "tournament" | "league";
-type SortMode = "soon" | "prize_desc" | "fee_asc";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -1018,6 +968,7 @@ function UtrLookupModal({
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function Home() {
+  const device = useDeviceProfile();
   const [events, setEvents] = useState<EventRow[] | null>(null);
   const [regs, setRegs] = useState<PublicReg[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -1341,6 +1292,37 @@ export default function Home() {
 
   return (
     <div id="top" className="min-h-screen bg-[#0A1128] text-slate-900 flex flex-col w-full max-w-full overflow-x-hidden">
+      {device.isNativeApp ? (
+        <NativeHomeView
+          events={events}
+          regs={regs}
+          scrims={scrims}
+          leagues={leagues}
+          sel={sel}
+          totalFee={totalFee}
+          toggle={toggle}
+          clearPicked={() => setPicked([])}
+          filter={filter}
+          setFilter={setFilter}
+          formatFilter={formatFilter}
+          setFormatFilter={setFormatFilter}
+          sort={sort}
+          setSort={setSort}
+          search={search}
+          setSearch={setSearch}
+          filters={FILTERS}
+          formatFilters={FORMAT_FILTERS}
+          totalLocked={totalLocked}
+          clientNow={clientNow}
+          err={err}
+          onViewPrize={setPrizeModalEvent}
+          onOpenUtrModal={() => setUtrModalOpen(true)}
+          onOpenPointsModal={() => setPointsModalOpen(true)}
+          onViewPointsImage={setPointsImageModal}
+          onViewPoster={setPosterLightbox}
+        />
+      ) : (
+      <>
       {/* ────────────────────────────────────────────────────────────────────── */}
       {/* 1. Header / Navbar (2026 Obsidian Glass Header) */}
       {/* ────────────────────────────────────────────────────────────────────── */}
@@ -2300,6 +2282,8 @@ export default function Home() {
         </svg>
         <span className="font-black">Support</span>
       </a>
+      </>
+      )}
 
       {/* Top 4 Prize Distribution Modal */}
       {prizeModalEvent && (

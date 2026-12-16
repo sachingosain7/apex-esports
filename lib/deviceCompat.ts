@@ -67,10 +67,26 @@ export function detectDeviceProfile(): DeviceProfile {
   }
 
   const isTouch = maxTouchPoints > 0 || "ontouchstart" in window;
+  let previewFlag = false;
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("native") === "1") {
+      sessionStorage.setItem("upr_native_mode", "1");
+      previewFlag = true;
+    } else if (sp.get("native") === "0") {
+      sessionStorage.removeItem("upr_native_mode");
+      previewFlag = false;
+    } else if (sessionStorage.getItem("upr_native_mode") === "1") {
+      previewFlag = true;
+    }
+  } catch {}
+
   const isNativeApp = Boolean(
     window.Capacitor?.isNativePlatform?.() ||
       window.UprisingNative ||
-      /UprisingEsportsApp/i.test(ua)
+      /UprisingEsportsApp/i.test(ua) ||
+      document.documentElement?.getAttribute("data-native") === "true" ||
+      previewFlag
   );
   const isIOSLike = os === "ios" || os === "ipados";
 
