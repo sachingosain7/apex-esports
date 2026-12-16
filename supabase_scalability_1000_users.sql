@@ -9,6 +9,9 @@ DO $$
 BEGIN
   -- 1. Events board hot paths (Homepage, Admin, 3:00 AM daily scrim cleanup)
   IF to_regclass('public.events') IS NOT NULL THEN
+    ALTER TABLE public.events
+      ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+
     CREATE INDEX IF NOT EXISTS idx_events_active_board
       ON public.events (is_published, status, starts_at)
       WHERE archived_at IS NULL;
