@@ -65,12 +65,10 @@ export default function DownloadAppPage() {
             <div className="flex flex-wrap gap-2.5 pt-2">
               <a
                 href={ANDROID_APK_BUILD_URL}
-                target="_blank"
-                rel="noopener noreferrer"
                 className="upr-shine rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-5 py-3 text-xs sm:text-sm shadow-lg shadow-amber-500/20 inline-flex items-center gap-2"
               >
                 <span>⬇️</span>
-                <span>Download Latest Android APK →</span>
+                <span>Download Uprising-Esports.apk</span>
               </a>
               <Link
                 href="/comms"
@@ -167,16 +165,14 @@ export default function DownloadAppPage() {
             </h2>
             <ol className="list-decimal pl-5 space-y-1.5">
               <li>
-                <strong>Android (.APK):</strong> Open the latest{" "}
+                <strong>Android (.APK):</strong> Tap{" "}
                 <a
                   href={ANDROID_APK_BUILD_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className="text-blue-600 font-bold underline"
                 >
-                  GitHub Actions APK Build
+                  Download Uprising-Esports.apk
                 </a>{" "}
-                → download <strong>Uprising-Esports-APK</strong> → unzip and install <code>app-debug.apk</code> (tap &ldquo;Allow from this source&rdquo; if Android asks once).
+                above → open the downloaded <strong>Uprising-Esports.apk</strong> file → tap <strong>Install</strong> (allow &ldquo;Install unknown apps&rdquo; from Chrome once if prompted).
               </li>
               <li>
                 <strong>iPhone / iPad (iOS):</strong> Open <strong>{SITE_URL}</strong> in Safari → tap the <strong>Share</strong> icon → tap <strong>Add to Home Screen</strong> for full-screen app mode!

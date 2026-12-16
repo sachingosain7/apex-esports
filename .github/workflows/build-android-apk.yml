@@ -11,6 +11,9 @@ on:
       - ".github/workflows/build-android-apk.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build Android Debug APK
@@ -55,9 +58,25 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
+      - name: Rename Clean APK File
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Uprising-Esports.apk
+
+      - name: Publish Direct APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest Uprising-Esports.apk --clobber
+          else
+            gh release create android-latest Uprising-Esports.apk \
+              --title "Uprising Esports Android App (Latest APK)" \
+              --notes "Official Uprising Esports Android APK with Picture-in-Picture Floating Voice & Background Mic support." \
+              --latest
+          fi
+
       - name: Upload Uprising-Esports.apk Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Uprising-Esports-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: Uprising-Esports.apk
           retention-days: 90

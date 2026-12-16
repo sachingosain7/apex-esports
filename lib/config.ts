@@ -21,10 +21,10 @@ export const SITE_DOMAIN = "uprisingesports.vercel.app";
 /** Full canonical base URL */
 export const SITE_URL = "https://uprisingesports.vercel.app";
 
-/** Dedicated Android APK App Link page & GitHub Actions APK builder URL */
+/** Dedicated Android APK App Link page & 1-tap direct APK release download URL */
 export const ANDROID_APP_PAGE = `${SITE_URL}/download-app`;
 export const ANDROID_APK_BUILD_URL =
-  "https://github.com/sachingosain7/apex-esports/actions/workflows/build-android-apk.yml";
+  "https://github.com/sachingosain7/apex-esports/releases/latest/download/Uprising-Esports.apk";
 
 /** Official support email */
 export const SUPPORT_EMAIL = "support@uprisingesport.in";
