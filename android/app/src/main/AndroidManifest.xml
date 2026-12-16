@@ -25,6 +25,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Custom Deep Link: uprising://login launches directly into the Uprising Android App -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="uprising" android:host="login" />
+            </intent-filter>
+
+            <!-- Web App Link: https://uprisingesports.vercel.app/login -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="uprisingesports.vercel.app"
+                    android:pathPrefix="/login" />
+            </intent-filter>
+
         </activity>
 
         <!-- Keeps WebRTC voice calls alive when switching to BGMI, WhatsApp, or backgrounding -->

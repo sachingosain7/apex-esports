@@ -3,6 +3,7 @@ package in.uprisingesport.app;
 import android.app.PictureInPictureParams;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
@@ -23,6 +24,43 @@ public class MainActivity extends BridgeActivity {
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().addJavascriptInterface(new UprisingNativeBridge(), "UprisingNative");
+        }
+        handleIncomingAuthIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingAuthIntent(intent);
+    }
+
+    private void handleIncomingAuthIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+
+        String scheme = data.getScheme();
+        String targetUrl = null;
+
+        if ("uprising".equalsIgnoreCase(scheme)) {
+            String query = data.getEncodedQuery();
+            String fragment = data.getEncodedFragment();
+            StringBuilder sb = new StringBuilder("https://uprisingesports.vercel.app/login");
+            if (query != null && !query.isEmpty()) {
+                sb.append("?").append(query);
+            }
+            if (fragment != null && !fragment.isEmpty()) {
+                sb.append("#").append(fragment);
+            }
+            targetUrl = sb.toString();
+        } else if ("https".equalsIgnoreCase(scheme) && "uprisingesports.vercel.app".equalsIgnoreCase(data.getHost())) {
+            targetUrl = data.toString();
+        }
+
+        if (targetUrl != null && getBridge() != null && getBridge().getWebView() != null) {
+            final String loadTarget = targetUrl;
+            getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(loadTarget));
         }
     }
 

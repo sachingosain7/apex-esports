@@ -20,6 +20,7 @@ function LoginForm() {
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [verificationConfirmedBanner, setVerificationConfirmedBanner] = useState(false);
+  const [appDeepLinkUrl, setAppDeepLinkUrl] = useState<string | null>(null);
   const [showResendVerification, setShowResendVerification] = useState(false);
   const [msg, setMsg] = useState<{ text: string; type: "error" | "info" | "success" }>({
     text: "",
@@ -77,17 +78,61 @@ function LoginForm() {
       | "invite"
       | "email_change";
     const pkceCode = searchParams.get("code");
-    const hasAccessTokenInHash = Boolean(hashParams.get("access_token"));
+    const accessTokenInHash = hashParams.get("access_token");
+    const refreshTokenInHash = hashParams.get("refresh_token");
 
     if (tokenType === "recovery") {
       setAuthMethod("recovery");
     }
 
-    if (tokenHash) {
+    const syncSessionAndHandoff = async (accessToken?: string, refreshToken?: string) => {
+      let at = accessToken;
+      let rt = refreshToken;
+      if (!at || !rt) {
+        const { data: sData } = await supabase.auth.getSession();
+        at = sData.session?.access_token;
+        rt = sData.session?.refresh_token;
+      }
+      if (at && rt) {
+        const nativeUrl = `uprising://login#access_token=${encodeURIComponent(at)}&refresh_token=${encodeURIComponent(rt)}`;
+        setAppDeepLinkUrl(nativeUrl);
+        const isNativeUA = /UprisingEsportsApp/i.test(navigator.userAgent) || Boolean(window.UprisingNative);
+        if (!isNativeUA && /Android/i.test(navigator.userAgent)) {
+          // Throw straight into installed Android APK if opened in Chrome from Gmail
+          try {
+            window.location.href = nativeUrl;
+          } catch {}
+        }
+      }
+    };
+
+    if (accessTokenInHash && refreshTokenInHash) {
+      setBusy(true);
+      supabase.auth
+        .setSession({ access_token: accessTokenInHash, refresh_token: refreshTokenInHash })
+        .then(async ({ data, error }) => {
+          setBusy(false);
+          if (error) {
+            setMsg({ text: `Session handoff error: ${error.message}`, type: "error" });
+            return;
+          }
+          if (data.session?.user) {
+            setUser(data.session.user.email ?? null);
+          }
+          setVerificationConfirmedBanner(true);
+          const isNativeUA = /UprisingEsportsApp/i.test(navigator.userAgent) || Boolean(window.UprisingNative);
+          if (isNativeUA) {
+            window.history.replaceState(null, "", "/login");
+            await handleRedirectAfterLogin();
+          } else {
+            await syncSessionAndHandoff(accessTokenInHash, refreshTokenInHash);
+          }
+        });
+    } else if (tokenHash) {
       setBusy(true);
       supabase.auth
         .verifyOtp({ token_hash: tokenHash, type: tokenType })
-        .then(({ data, error }) => {
+        .then(async ({ data, error }) => {
           setBusy(false);
           if (error) {
             setMsg({
@@ -107,13 +152,14 @@ function LoginForm() {
             setUser(data.session.user.email ?? null);
           }
           setMsg({
-            text: "Email verified & account activated! If you opened this link in Chrome, you can now return to the Uprising App and Sign In.",
+            text: "Email verified & logged in! Tap 'Open Uprising App' below to continue inside your Android app.",
             type: "success",
           });
+          await syncSessionAndHandoff(data.session?.access_token, data.session?.refresh_token);
         });
     } else if (pkceCode) {
       setBusy(true);
-      supabase.auth.exchangeCodeForSession(pkceCode).then(({ data, error }) => {
+      supabase.auth.exchangeCodeForSession(pkceCode).then(async ({ data, error }) => {
         setBusy(false);
         if (error) {
           setMsg({
@@ -128,9 +174,8 @@ function LoginForm() {
         if (data.session?.user) {
           setUser(data.session.user.email ?? null);
         }
+        await syncSessionAndHandoff(data.session?.access_token, data.session?.refresh_token);
       });
-    } else if (hasAccessTokenInHash) {
-      setVerificationConfirmedBanner(true);
     }
   }, []);
 
@@ -502,13 +547,22 @@ function LoginForm() {
           </div>
 
           {verificationConfirmedBanner && (
-            <div className="mb-4 rounded-2xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-bold text-emerald-900 space-y-1.5">
+            <div className="mb-4 rounded-2xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-bold text-emerald-900 space-y-2">
               <p>✅ Email verified successfully!</p>
               <p className="text-[11px] font-medium text-emerald-800">
                 {user
-                  ? "If you tapped the email link from Gmail in Chrome, go back to the Uprising Android App and Sign In with your email & password — your account is now active."
+                  ? "Your account is logged in and verified."
                   : "Your account is active. Enter your email and password below to sign in."}
               </p>
+              {appDeepLinkUrl && !device.isNativeApp && (
+                <a
+                  href={appDeepLinkUrl}
+                  className="w-full py-2.5 px-3 rounded-xl bg-[#0A1128] text-[#FFB800] font-black text-xs flex items-center justify-center gap-1.5 shadow-md"
+                >
+                  <span>⚡</span>
+                  <span>Open Uprising Android App &amp; Log In →</span>
+                </a>
+              )}
             </div>
           )}
 
@@ -555,6 +609,14 @@ function LoginForm() {
               </div>
 
               <div className="space-y-2">
+                {appDeepLinkUrl && !device.isNativeApp && (
+                  <a
+                    href={appDeepLinkUrl}
+                    className="w-full text-center rounded-xl bg-[#0A1128] text-[#FFB800] font-black px-4 py-3 text-xs block shadow-md"
+                  >
+                    ⚡ Open Inside Uprising Android App →
+                  </a>
+                )}
                 {isAdmin && (
                   <Link
                     href="/admin"
