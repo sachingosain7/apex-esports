@@ -9,6 +9,11 @@ import { LobbyCommsHub } from "@/components/LobbyCommsHub";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 import { useDeviceProfile } from "@/lib/deviceCompat";
+import {
+  formatDateChipLabel,
+  getIstDateKey,
+  getTodayIstDateKey,
+} from "@/lib/dateFilter";
 import Link from "next/link";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -356,6 +361,8 @@ export default function MyTournamentsPage() {
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [results, setResults] = useState<Registration[] | null>(null);
   const [showPastHistory, setShowPastHistory] = useState(false);
+  const [pastDateFilter, setPastDateFilter] = useState<string>(() => getTodayIstDateKey());
+  const [pastFilterAllDates, setPastFilterAllDates] = useState(false);
   const [pointsModalOpen, setPointsModalOpen] = useState(false);
 
   useEffect(() => {
@@ -1059,20 +1066,120 @@ export default function MyTournamentsPage() {
                           <span>{showPastHistory || activeRegs.length === 0 ? "Hide ▲" : "View ▼"}</span>
                         </button>
 
-                        {(showPastHistory || activeRegs.length === 0) && (
-                          <div className="space-y-4">
-                            {pastRegs.map((reg) => (
-                              <RegistrationCard
-                                key={reg.registration_id}
-                                reg={reg}
-                                onRefresh={() => {
-                                  if (mode === "utr") performLookup(utrInput, null);
-                                  else performLookup(null, waInput);
-                                }}
-                              />
-                            ))}
-                          </div>
-                        )}
+                        {(showPastHistory || activeRegs.length === 0) && (() => {
+                          const pastDates = Array.from(
+                            new Set([
+                              getTodayIstDateKey(),
+                              ...pastRegs.map((r) => getIstDateKey(r.starts_at)).filter(Boolean),
+                              pastDateFilter,
+                            ])
+                          ).sort((a, b) => b.localeCompare(a));
+
+                          const visiblePast = pastFilterAllDates
+                            ? pastRegs
+                            : pastRegs.filter((r) => getIstDateKey(r.starts_at) === pastDateFilter);
+
+                          return (
+                            <div className="space-y-3">
+                              {/* Date selector for Past History (Defaults to Today IST) */}
+                              <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2 text-slate-900">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                                    📅 Past History Date
+                                  </span>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPastDateFilter(getTodayIstDateKey());
+                                        setPastFilterAllDates(false);
+                                      }}
+                                      className={`rounded-lg px-2.5 py-1 text-[11px] font-black cursor-pointer ${
+                                        !pastFilterAllDates && pastDateFilter === getTodayIstDateKey()
+                                          ? "bg-[#FFB800] text-slate-950"
+                                          : "bg-slate-100 text-slate-700"
+                                      }`}
+                                    >
+                                      Today
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setPastFilterAllDates(true)}
+                                      className={`rounded-lg px-2.5 py-1 text-[11px] font-black cursor-pointer ${
+                                        pastFilterAllDates
+                                          ? "bg-indigo-600 text-white"
+                                          : "bg-slate-100 text-slate-700"
+                                      }`}
+                                    >
+                                      All ({pastRegs.length})
+                                    </button>
+                                    <input
+                                      type="date"
+                                      value={pastDateFilter}
+                                      onChange={(e) => {
+                                        if (!e.target.value) return;
+                                        setPastDateFilter(e.target.value);
+                                        setPastFilterAllDates(false);
+                                      }}
+                                      className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-900 outline-none"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                                  {pastDates.map((dk) => {
+                                    const cnt = pastRegs.filter((r) => getIstDateKey(r.starts_at) === dk).length;
+                                    const active = !pastFilterAllDates && pastDateFilter === dk;
+                                    return (
+                                      <button
+                                        key={dk}
+                                        type="button"
+                                        onClick={() => {
+                                          setPastDateFilter(dk);
+                                          setPastFilterAllDates(false);
+                                        }}
+                                        className={`shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-bold cursor-pointer flex items-center gap-1 ${
+                                          active
+                                            ? "bg-[#0A1128] text-[#FFB800] font-black"
+                                            : "bg-slate-100 text-slate-700"
+                                        }`}
+                                      >
+                                        <span>{formatDateChipLabel(dk)}</span>
+                                        <span className="opacity-80">({cnt})</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {visiblePast.length === 0 ? (
+                                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-2 text-slate-900">
+                                  <p className="text-xs font-bold text-slate-600">
+                                    No past matches found for {formatDateChipLabel(pastDateFilter)}.
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPastFilterAllDates(true)}
+                                    className="rounded-xl bg-indigo-600 text-white font-black px-4 py-1.5 text-xs cursor-pointer"
+                                  >
+                                    Show All Past Matches ({pastRegs.length})
+                                  </button>
+                                </div>
+                              ) : (
+                                visiblePast.map((reg) => (
+                                  <RegistrationCard
+                                    key={reg.registration_id}
+                                    reg={reg}
+                                    onRefresh={() => {
+                                      if (mode === "utr") performLookup(utrInput, null);
+                                      else performLookup(null, waInput);
+                                    }}
+                                  />
+                                ))
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>

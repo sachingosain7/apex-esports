@@ -1,10 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { MatchIDPSection } from "@/components/MatchIDPSection";
 import { useDeviceProfile } from "@/lib/deviceCompat";
+import {
+  formatDateChipLabel,
+  formatMonthLabel,
+  getIstDateKey,
+  getIstMonthKey,
+  getTodayIstDateKey,
+  getTodayIstMonthKey,
+} from "@/lib/dateFilter";
 import {
   AVATAR_EMOJIS,
   DEFAULT_PLAYER_PROFILE,
@@ -296,6 +304,9 @@ export default function ProfilePage() {
   const [regs, setRegs] = useState<MyRegistration[] | null>(null);
   const [err] = useState<string | null>(null);
   const [tab, setTab] = useState<TabFilter>("all");
+  const [dateFilterMode, setDateFilterMode] = useState<"date" | "all">("date");
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => getTodayIstMonthKey());
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayIstDateKey());
   const [nowMs, setNowMs] = useState(0);
 
   // Editable Esports Gamer Profile state
@@ -511,19 +522,60 @@ export default function ProfilePage() {
     setEditingProfile(false);
   };
 
-  const filtered = (regs ?? []).filter((r) => {
-    const isPast = nowMs > 0 && new Date(r.event_starts_at).getTime() < nowMs;
-    if (tab === "upcoming") return !isPast;
-    if (tab === "past") return isPast;
-    if (tab === "pending") return r.status === "pending_payment" || r.status === "pending_verification";
-    return true;
-  });
+  const tabMatchedRegs = useMemo(() => {
+    return (regs ?? []).filter((r) => {
+      const isPast = nowMs > 0 && new Date(r.event_starts_at).getTime() < nowMs;
+      if (tab === "upcoming") return !isPast;
+      if (tab === "past") return isPast;
+      if (tab === "pending") return r.status === "pending_payment" || r.status === "pending_verification";
+      return true;
+    });
+  }, [regs, tab, nowMs]);
 
-  const TABS: { key: TabFilter; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "upcoming", label: "Upcoming" },
-    { key: "past", label: "Past" },
-    { key: "pending", label: "Pending" },
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>([getTodayIstMonthKey()]);
+    tabMatchedRegs.forEach((r) => {
+      const mk = getIstMonthKey(r.event_starts_at);
+      if (mk) set.add(mk);
+    });
+    if (selectedMonth) set.add(selectedMonth);
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [tabMatchedRegs, selectedMonth]);
+
+  const availableDatesInMonth = useMemo(() => {
+    const set = new Set<string>();
+    const todayD = getTodayIstDateKey();
+    if (todayD.startsWith(selectedMonth)) set.add(todayD);
+    tabMatchedRegs.forEach((r) => {
+      const dk = getIstDateKey(r.event_starts_at);
+      if (dk && dk.startsWith(selectedMonth)) set.add(dk);
+    });
+    if (selectedDate && selectedDate.startsWith(selectedMonth)) {
+      set.add(selectedDate);
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [tabMatchedRegs, selectedMonth, selectedDate]);
+
+  const filtered = useMemo(() => {
+    if (dateFilterMode === "all") return tabMatchedRegs;
+    return tabMatchedRegs.filter((r) => getIstDateKey(r.event_starts_at) === selectedDate);
+  }, [tabMatchedRegs, dateFilterMode, selectedDate]);
+
+  const tabCounts = useMemo(() => {
+    const allList = regs ?? [];
+    return {
+      all: allList.length,
+      upcoming: allList.filter((r) => !(nowMs > 0 && new Date(r.event_starts_at).getTime() < nowMs)).length,
+      past: allList.filter((r) => nowMs > 0 && new Date(r.event_starts_at).getTime() < nowMs).length,
+      pending: allList.filter((r) => r.status === "pending_payment" || r.status === "pending_verification").length,
+    };
+  }, [regs, nowMs]);
+
+  const TABS: { key: TabFilter; label: string; count: number }[] = [
+    { key: "all", label: "All", count: tabCounts.all },
+    { key: "upcoming", label: "Upcoming", count: tabCounts.upcoming },
+    { key: "past", label: "History / Past", count: tabCounts.past },
+    { key: "pending", label: "Pending", count: tabCounts.pending },
   ];
 
   return (
@@ -572,72 +624,77 @@ export default function ProfilePage() {
       <main className="flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-10 space-y-5">
         {/* ── Gamer Identity Card & Inline Profile Editor ── */}
         <section className="rounded-3xl border border-amber-400/30 bg-gradient-to-br from-[#0F1B3B] via-[#0B142C] to-[#080E21] text-white p-4 sm:p-6 shadow-xl space-y-4">
-          <div className="flex items-start justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-14 h-14 rounded-2xl bg-[#FFB800] text-slate-950 text-3xl flex items-center justify-center shadow-lg shrink-0">
-                {profile.avatarEmoji || "🦅"}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-lg sm:text-xl font-black text-white truncate">
-                    {profile.displayName || profile.ign || (userEmail ? userEmail.split("@")[0] : "Uprising Captain")}
-                  </h1>
-                  <span className="rounded-full bg-amber-400/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black text-[#FFB800]">
-                    {profile.role}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-300 font-semibold truncate mt-0.5">
-                  {profile.ign ? `BGMI IGN: ${profile.ign}` : "Tap Edit Profile to add your BGMI IGN & UID"}
-                  {profile.bgmiUid ? ` · UID ${profile.bgmiUid}` : ""}
-                </p>
-                {profile.squadName && (
-                  <p className="text-[11px] text-emerald-300 font-bold truncate mt-0.5">
-                    🛡️ Default Squad: {profile.squadName}
-                  </p>
-                )}
-              </div>
+          <div className="flex items-center gap-3.5 min-w-0 w-full">
+            <div className="w-14 h-14 rounded-2xl bg-[#FFB800] text-slate-950 text-3xl flex items-center justify-center shadow-lg shrink-0">
+              {profile.avatarEmoji || "🦅"}
             </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg sm:text-xl font-black text-white truncate max-w-full">
+                  {profile.displayName || profile.ign || (userEmail ? userEmail.split("@")[0] : "Uprising Captain")}
+                </h1>
+                <span className="rounded-full bg-amber-400/20 border border-amber-400/40 px-2 py-0.5 text-[10px] font-black text-[#FFB800] shrink-0">
+                  {profile.role}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 font-semibold truncate mt-0.5">
+                {profile.ign ? `BGMI IGN: ${profile.ign}` : "Tap Edit Profile to add your BGMI IGN & UID"}
+                {profile.bgmiUid ? ` · UID ${profile.bgmiUid}` : ""}
+              </p>
+              {profile.squadName && (
+                <p className="text-[11px] text-emerald-300 font-bold truncate mt-0.5">
+                  🛡️ Default Squad: {profile.squadName}
+                </p>
+              )}
+            </div>
+          </div>
 
-            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {/* Dedicated Zero-Overlap Button Grid */}
+          <div className={`grid gap-2 w-full ${isAdmin ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"}`}>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftProfile(profile);
+                setEditingProfile((v) => !v);
+                setProfileFeedback(null);
+              }}
+              className="min-h-[40px] rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-3 py-2 text-xs shadow-md transition-all active:scale-95 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5"
+            >
+              <span>{editingProfile ? "Cancel Edit" : "✏️ Edit Profile"}</span>
+            </button>
+
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="min-h-[40px] rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-black px-3 py-2 text-xs whitespace-nowrap flex items-center justify-center gap-1.5"
+              >
+                <span>⚡ Admin Panel</span>
+              </Link>
+            )}
+
+            {!userEmail ? (
+              <Link
+                href="/login?next=/profile"
+                className={`min-h-[40px] rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold px-3 py-2 text-xs whitespace-nowrap flex items-center justify-center ${
+                  isAdmin ? "col-span-2 sm:col-span-1" : ""
+                }`}
+              >
+                Sign In / Create Account
+              </Link>
+            ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setDraftProfile(profile);
-                  setEditingProfile((v) => !v);
-                  setProfileFeedback(null);
+                onClick={async () => {
+                  await supabase.auth.signOut();
+                  window.location.href = "/";
                 }}
-                className="rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-3.5 py-2 text-xs shadow-md transition-all active:scale-95 cursor-pointer"
+                className={`min-h-[40px] rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-bold px-3 py-2 text-xs cursor-pointer whitespace-nowrap flex items-center justify-center ${
+                  isAdmin ? "col-span-2 sm:col-span-1" : ""
+                }`}
               >
-                {editingProfile ? "Cancel" : "✏️ Edit Profile"}
+                Sign Out
               </button>
-              {isAdmin && (
-                <Link
-                  href="/admin"
-                  className="rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 font-black px-3.5 py-2 text-xs"
-                >
-                  ⚡ Admin Panel
-                </Link>
-              )}
-              {!userEmail ? (
-                <Link
-                  href="/login?next=/profile"
-                  className="rounded-xl bg-white/10 border border-white/20 text-white font-bold px-3.5 py-2 text-xs"
-                >
-                  Sign In
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await supabase.auth.signOut();
-                    window.location.href = "/";
-                  }}
-                  className="rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-200 font-bold px-3 py-2 text-xs cursor-pointer"
-                >
-                  Sign Out
-                </button>
-              )}
-            </div>
+            )}
           </div>
 
           {profileFeedback && (
@@ -838,7 +895,7 @@ export default function ProfilePage() {
 
         {/* Tab Filters */}
         <div
-          className={`flex gap-2 p-1 rounded-2xl max-w-md overflow-x-auto no-scrollbar ${
+          className={`flex gap-1.5 p-1 rounded-2xl overflow-x-auto no-scrollbar ${
             device.isNativeApp ? "bg-[#0E1730] border border-white/10" : "bg-slate-200/80"
           }`}
         >
@@ -846,19 +903,165 @@ export default function ProfilePage() {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`flex-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+              className={`shrink-0 flex-1 min-w-[76px] rounded-xl px-2.5 py-2 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
                 tab === t.key
                   ? device.isNativeApp
-                    ? "bg-[#FFB800] text-slate-950 shadow-sm"
-                    : "bg-white text-slate-950 shadow-sm"
+                    ? "bg-[#FFB800] text-slate-950 font-black shadow-sm"
+                    : "bg-white text-slate-950 font-black shadow-sm"
                   : device.isNativeApp
                   ? "text-slate-300 hover:text-white"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              {t.label}
+              <span>{t.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+                  tab === t.key
+                    ? "bg-slate-950 text-[#FFB800]"
+                    : device.isNativeApp
+                    ? "bg-white/10 text-slate-300"
+                    : "bg-slate-300/80 text-slate-700"
+                }`}
+              >
+                {t.count}
+              </span>
             </button>
           ))}
+        </div>
+
+        {/* Systematic Month & Date Filter Bar (Defaults to Today IST; lets user pick ANY date like 12th) */}
+        <div
+          className={`rounded-2xl border p-3.5 space-y-3 ${
+            device.isNativeApp
+              ? "border-white/10 bg-[#0E1730] text-white"
+              : "border-slate-200 bg-white text-slate-900 shadow-xs"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] font-black uppercase tracking-wider text-amber-500">
+              📅 Browse by Date {dateFilterMode === "date" ? `· ${formatDateChipLabel(selectedDate)}` : "· All Dates"}
+            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  const todayD = getTodayIstDateKey();
+                  setSelectedDate(todayD);
+                  setSelectedMonth(todayD.slice(0, 7));
+                  setDateFilterMode("date");
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-black cursor-pointer transition-colors ${
+                  dateFilterMode === "date" && selectedDate === getTodayIstDateKey()
+                    ? "bg-[#FFB800] text-slate-950"
+                    : device.isNativeApp
+                    ? "bg-white/10 text-slate-300 hover:bg-white/15"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setDateFilterMode("all")}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-black cursor-pointer transition-colors ${
+                  dateFilterMode === "all"
+                    ? "bg-indigo-600 text-white"
+                    : device.isNativeApp
+                    ? "bg-white/10 text-slate-300 hover:bg-white/15"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                All Dates ({tabMatchedRegs.length})
+              </button>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  setSelectedDate(e.target.value);
+                  setSelectedMonth(e.target.value.slice(0, 7));
+                  setDateFilterMode("date");
+                }}
+                aria-label="Pick specific booking date"
+                className={`rounded-lg border px-2 py-1 text-[11px] font-bold outline-none ${
+                  device.isNativeApp
+                    ? "border-white/20 bg-[#060B19] text-white"
+                    : "border-slate-300 bg-slate-50 text-slate-900"
+                }`}
+              />
+            </div>
+          </div>
+
+          {/* Month Selector */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {availableMonths.map((mk) => (
+              <button
+                key={mk}
+                type="button"
+                onClick={() => {
+                  setSelectedMonth(mk);
+                  const datesInM = Array.from(
+                    new Set(
+                      tabMatchedRegs
+                        .map((r) => getIstDateKey(r.event_starts_at))
+                        .filter((dk) => dk && dk.startsWith(mk))
+                    )
+                  ).sort((a, b) => b.localeCompare(a));
+                  const todayD = getTodayIstDateKey();
+                  setSelectedDate(datesInM.includes(todayD) ? todayD : datesInM[0] || `${mk}-01`);
+                  setDateFilterMode("date");
+                }}
+                className={`shrink-0 rounded-xl px-3 py-1 text-[11px] font-black cursor-pointer transition-all ${
+                  selectedMonth === mk && dateFilterMode === "date"
+                    ? "bg-white text-slate-950"
+                    : device.isNativeApp
+                    ? "bg-white/[0.06] text-slate-300 hover:bg-white/10"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {formatMonthLabel(mk)}
+              </button>
+            ))}
+          </div>
+
+          {/* Dates in Selected Month */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {availableDatesInMonth.map((dk) => {
+              const count = tabMatchedRegs.filter((r) => getIstDateKey(r.event_starts_at) === dk).length;
+              const isSelected = dateFilterMode === "date" && selectedDate === dk;
+              return (
+                <button
+                  key={dk}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDate(dk);
+                    setSelectedMonth(dk.slice(0, 7));
+                    setDateFilterMode("date");
+                  }}
+                  className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer flex items-center gap-1.5 transition-all ${
+                    isSelected
+                      ? "bg-[#FFB800] text-slate-950 font-black shadow-xs"
+                      : device.isNativeApp
+                      ? "bg-[#060B19] border border-white/15 text-slate-200"
+                      : "bg-slate-50 border border-slate-200 text-slate-700"
+                  }`}
+                >
+                  <span>{formatDateChipLabel(dk)}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+                      isSelected
+                        ? "bg-slate-950 text-[#FFB800]"
+                        : device.isNativeApp
+                        ? "bg-white/15 text-slate-200"
+                        : "bg-slate-200 text-slate-700"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* List of Bookings */}
@@ -869,25 +1072,38 @@ export default function ProfilePage() {
           </div>
         ) : filtered.length === 0 ? (
           <div
-            className={`rounded-3xl border p-12 text-center space-y-3 shadow-sm ${
+            className={`rounded-3xl border p-8 sm:p-10 text-center space-y-3 shadow-sm ${
               device.isNativeApp
                 ? "border-white/10 bg-[#0E1730] text-white"
                 : "border-slate-200 bg-white text-slate-900"
             }`}
           >
-            <span className="text-4xl">🎮</span>
+            <span className="text-4xl">📅</span>
             <h3 className={`text-base font-black ${device.isNativeApp ? "text-white" : "text-slate-900"}`}>
-              No bookings in this tab
+              {dateFilterMode === "date"
+                ? `No bookings on ${formatDateChipLabel(selectedDate)}`
+                : "No bookings in this tab"}
             </h3>
-            <p className={`text-xs ${device.isNativeApp ? "text-slate-400" : "text-slate-500"}`}>
-              Pick an open tournament from the home page to compete.
+            <p className={`text-xs max-w-sm mx-auto ${device.isNativeApp ? "text-slate-400" : "text-slate-500"}`}>
+              {dateFilterMode === "date" && tabMatchedRegs.length > 0
+                ? `You have ${tabMatchedRegs.length} booking${tabMatchedRegs.length === 1 ? "" : "s"} on other dates. Pick a highlighted date above or view all dates.`
+                : "Pick an open tournament from Arena to register your squad."}
             </p>
-            <div className="pt-2">
+            <div className="pt-2 flex items-center justify-center gap-2 flex-wrap">
+              {dateFilterMode === "date" && tabMatchedRegs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDateFilterMode("all")}
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black px-5 py-2.5 text-xs shadow-md cursor-pointer"
+                >
+                  Show All {tabMatchedRegs.length} Bookings
+                </button>
+              )}
               <Link
                 href="/"
-                className="inline-block rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-6 py-2.5 text-xs shadow-md"
+                className="inline-block rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black px-5 py-2.5 text-xs shadow-md"
               >
-                Browse Tournaments
+                Browse Lobbies →
               </Link>
             </div>
           </div>

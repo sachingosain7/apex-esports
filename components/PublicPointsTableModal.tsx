@@ -4,6 +4,14 @@ import { useEffect, useState, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { getBgmiPlacePoints, TeamMatchScore, OverallTeamStanding } from "./PointsTableTab";
+import {
+  formatDateChipLabel,
+  formatMonthLabel,
+  getIstDateKey,
+  getIstMonthKey,
+  getTodayIstDateKey,
+  getTodayIstMonthKey,
+} from "@/lib/dateFilter";
 
 interface PublicPointsTableModalProps {
   onClose: () => void;
@@ -15,6 +23,8 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
   const [events, setEvents] = useState<
     { id: string; title: string; starts_at: string; prize_pool_paise: number; final_points_table_url?: string | null }[]
   >([]);
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => getTodayIstMonthKey());
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayIstDateKey());
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [match1, setMatch1] = useState<TeamMatchScore[]>([]);
@@ -24,7 +34,7 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState(false);
 
-  // 1. Fetch available tournaments
+  // 1. Fetch available tournaments & initialize Month -> Date -> Lobby cascade
   useEffect(() => {
     (async () => {
       setLoading(true);
@@ -32,15 +42,88 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
         .from("events")
         .select("id, title, starts_at, prize_pool_paise, final_points_table_url")
         .order("starts_at", { ascending: false })
-        .limit(20);
+        .limit(80);
 
       if (data && data.length > 0) {
         setEvents(data);
-        setSelectedEventId(data[0].id);
+        const todayDate = getTodayIstDateKey();
+        const todayMonth = getTodayIstMonthKey();
+        const todayEvents = data.filter((e) => getIstDateKey(e.starts_at) === todayDate);
+        if (todayEvents.length > 0) {
+          setSelectedMonth(todayMonth);
+          setSelectedDate(todayDate);
+          setSelectedEventId(todayEvents[0].id);
+        } else {
+          const latestDate = getIstDateKey(data[0].starts_at) || todayDate;
+          const latestMonth = getIstMonthKey(data[0].starts_at) || todayMonth;
+          setSelectedMonth(latestMonth);
+          setSelectedDate(latestDate);
+          setSelectedEventId(data[0].id);
+        }
       }
       setLoading(false);
     })();
   }, []);
+
+  // Derive available Months & Dates dynamically
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>();
+    const todayM = getTodayIstMonthKey();
+    if (todayM) set.add(todayM);
+    events.forEach((ev) => {
+      const m = getIstMonthKey(ev.starts_at);
+      if (m) set.add(m);
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [events]);
+
+  const datesInSelectedMonth = useMemo(() => {
+    const set = new Set<string>();
+    const todayD = getTodayIstDateKey();
+    if (todayD.startsWith(selectedMonth)) set.add(todayD);
+    events.forEach((ev) => {
+      const dk = getIstDateKey(ev.starts_at);
+      if (dk && dk.startsWith(selectedMonth)) set.add(dk);
+    });
+    if (selectedDate && selectedDate.startsWith(selectedMonth)) {
+      set.add(selectedDate);
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [events, selectedMonth, selectedDate]);
+
+  const lobbiesOnSelectedDate = useMemo(() => {
+    return events.filter((ev) => getIstDateKey(ev.starts_at) === selectedDate);
+  }, [events, selectedDate]);
+
+  const handleSelectMonth = (monthKey: string) => {
+    setSelectedMonth(monthKey);
+    const matchingDates = Array.from(
+      new Set(
+        events
+          .map((e) => getIstDateKey(e.starts_at))
+          .filter((dk) => dk && dk.startsWith(monthKey))
+      )
+    ).sort((a, b) => b.localeCompare(a));
+
+    const todayD = getTodayIstDateKey();
+    const nextDate = matchingDates.includes(todayD)
+      ? todayD
+      : matchingDates[0] || `${monthKey}-01`;
+    setSelectedDate(nextDate);
+
+    const matchingLobbies = events.filter((e) => getIstDateKey(e.starts_at) === nextDate);
+    setSelectedEventId(matchingLobbies[0]?.id || "");
+    setActiveTab("overall");
+  };
+
+  const handleSelectDate = (dateKey: string) => {
+    if (!dateKey) return;
+    setSelectedDate(dateKey);
+    setSelectedMonth(dateKey.slice(0, 7));
+    const matchingLobbies = events.filter((e) => getIstDateKey(e.starts_at) === dateKey);
+    setSelectedEventId(matchingLobbies[0]?.id || "");
+    setActiveTab("overall");
+  };
 
   // 2. Fetch points table data for selected event
   useEffect(() => {
@@ -216,28 +299,126 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
           </button>
         </div>
 
-        {/* Tournament selector */}
-        {events.length > 0 && (
-          <div className="space-y-1">
-            <label className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-              Select Lobby / Tournament:
-            </label>
-            <select
-              value={selectedEventId}
-              onChange={(e) => {
-                setSelectedEventId(e.target.value);
-                setActiveTab("overall");
-              }}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-900 outline-none focus:border-indigo-600 focus:bg-white shadow-2xs"
-            >
-              {events.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.title} ({new Date(ev.starts_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})
-                </option>
+        {/* Systematic 3-Step Filter: Step 1 Month -> Step 2 Date -> Step 3 Lobbies on that Date */}
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-3">
+          {/* Step 1: Select Month + Quick Calendar Jump */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                1. Select Month
+              </span>
+              <div className="flex items-center gap-1.5">
+                <label className="text-[10px] font-bold text-slate-500">Jump Date:</label>
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => handleSelectDate(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-900 outline-none focus:border-indigo-600"
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {availableMonths.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => handleSelectMonth(m)}
+                  className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                    selectedMonth === m
+                      ? "bg-[#0A1128] text-[#FFB800] shadow-xs"
+                      : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  📅 {formatMonthLabel(m)}
+                </button>
               ))}
-            </select>
+            </div>
           </div>
-        )}
+
+          {/* Step 2: Select Date */}
+          <div className="space-y-1.5">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+              2. Select Match Date ({formatMonthLabel(selectedMonth)})
+            </span>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {datesInSelectedMonth.map((dk) => {
+                const count = events.filter((e) => getIstDateKey(e.starts_at) === dk).length;
+                return (
+                  <button
+                    key={dk}
+                    type="button"
+                    onClick={() => handleSelectDate(dk)}
+                    className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      selectedDate === dk
+                        ? "bg-[#FFB800] text-slate-950 font-black shadow-xs"
+                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span>{formatDateChipLabel(dk)}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+                        selectedDate === dk ? "bg-slate-950 text-[#FFB800]" : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Step 3: Select Lobby Played on that Date */}
+          <div className="space-y-1.5">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+              3. Lobbies on {formatDateChipLabel(selectedDate)} ({lobbiesOnSelectedDate.length})
+            </span>
+            {loading ? (
+              <div className="h-10 rounded-xl bg-slate-200 animate-pulse" />
+            ) : lobbiesOnSelectedDate.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white px-3.5 py-3 text-xs text-slate-500 font-semibold flex items-center justify-between gap-2 flex-wrap">
+                <span>No matches were hosted on {formatDateChipLabel(selectedDate)}.</span>
+                {events[0] && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDate(getIstDateKey(events[0].starts_at))}
+                    className="rounded-lg bg-[#0A1128] text-white px-2.5 py-1 text-[11px] font-black cursor-pointer"
+                  >
+                    Jump to Latest Match Date →
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {lobbiesOnSelectedDate.map((ev) => (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedEventId(ev.id);
+                      setActiveTab("overall");
+                    }}
+                    className={`rounded-xl px-3 py-2 text-xs font-black transition-all cursor-pointer border text-left ${
+                      selectedEventId === ev.id
+                        ? "bg-indigo-600 border-indigo-600 text-white shadow-sm"
+                        : "bg-white border-slate-200 text-slate-800 hover:border-indigo-300"
+                    }`}
+                  >
+                    <span>{ev.title}</span>
+                    <span className={`ml-1.5 text-[10px] font-mono ${selectedEventId === ev.id ? "text-indigo-100" : "text-slate-400"}`}>
+                      {new Date(ev.starts_at).toLocaleTimeString("en-IN", {
+                        hour: "numeric",
+                        minute: "2-digit",
+                        hour12: true,
+                        timeZone: "Asia/Kolkata",
+                      })}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* Sub-Tab Navigation Bar */}
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2 overflow-x-auto no-scrollbar">
@@ -401,7 +582,7 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
                 )}
 
                 {/* Standings Table */}
-                <div className="rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+                <div className="rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-extrabold uppercase text-[10px]">
@@ -455,7 +636,7 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
         {(activeTab === "match1" || activeTab === "match2" || activeTab === "match3") && (
           <div className="space-y-3">
             {filteredCurrentMatch.length > 0 ? (
-              <div className="rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+              <div className="rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-extrabold uppercase text-[10px]">

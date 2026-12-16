@@ -4,18 +4,23 @@ import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
+import { useDeviceProfile } from "@/lib/deviceCompat";
 import Link from "next/link";
 
 function LoginForm() {
   const params = useSearchParams();
   const nextUrl = params.get("next");
+  const device = useDeviceProfile();
 
-  const [authMethod, setAuthMethod] = useState<"password" | "otp">("password");
+  const [authMethod, setAuthMethod] = useState<"password" | "otp" | "recovery">("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [mode, setMode] = useState<"in" | "up">("in");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [verificationConfirmedBanner, setVerificationConfirmedBanner] = useState(false);
+  const [showResendVerification, setShowResendVerification] = useState(false);
   const [msg, setMsg] = useState<{ text: string; type: "error" | "info" | "success" }>({
     text: "",
     type: "info",
@@ -41,6 +46,94 @@ function LoginForm() {
     };
   }, []);
 
+  // Process Email Verification / Magic Link / Recovery callbacks across Web & APK
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashRaw = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "";
+    const hashParams = new URLSearchParams(hashRaw);
+
+    const errDesc =
+      searchParams.get("error_description") ||
+      hashParams.get("error_description") ||
+      searchParams.get("error") ||
+      hashParams.get("error");
+    if (errDesc) {
+      setMsg({
+        text: decodeURIComponent(errDesc.replace(/\+/g, " ")) +
+          " — Please tap 'Resend Verification' or sign in with Google.",
+        type: "error",
+      });
+      setShowResendVerification(true);
+    }
+
+    const tokenHash = searchParams.get("token_hash");
+    const tokenType = (searchParams.get("type") || hashParams.get("type") || "signup") as
+      | "signup"
+      | "email"
+      | "magiclink"
+      | "recovery"
+      | "invite"
+      | "email_change";
+    const pkceCode = searchParams.get("code");
+    const hasAccessTokenInHash = Boolean(hashParams.get("access_token"));
+
+    if (tokenType === "recovery") {
+      setAuthMethod("recovery");
+    }
+
+    if (tokenHash) {
+      setBusy(true);
+      supabase.auth
+        .verifyOtp({ token_hash: tokenHash, type: tokenType })
+        .then(({ data, error }) => {
+          setBusy(false);
+          if (error) {
+            setMsg({
+              text: `Verification link expired or invalid: ${error.message}. Enter your email below and tap Resend Verification.`,
+              type: "error",
+            });
+            setShowResendVerification(true);
+            return;
+          }
+          if (tokenType === "recovery") {
+            setAuthMethod("recovery");
+            setMsg({ text: "Email verified! Set your new password below.", type: "success" });
+            return;
+          }
+          setVerificationConfirmedBanner(true);
+          if (data.session?.user) {
+            setUser(data.session.user.email ?? null);
+          }
+          setMsg({
+            text: "Email verified & account activated! If you opened this link in Chrome, you can now return to the Uprising App and Sign In.",
+            type: "success",
+          });
+        });
+    } else if (pkceCode) {
+      setBusy(true);
+      supabase.auth.exchangeCodeForSession(pkceCode).then(({ data, error }) => {
+        setBusy(false);
+        if (error) {
+          setMsg({
+            text:
+              "Link opened in a different browser than where you signed up. Go back to the Uprising App and Sign In with your email & password, or tap Resend Verification here.",
+            type: "info",
+          });
+          setShowResendVerification(true);
+          return;
+        }
+        setVerificationConfirmedBanner(true);
+        if (data.session?.user) {
+          setUser(data.session.user.email ?? null);
+        }
+      });
+    } else if (hasAccessTokenInHash) {
+      setVerificationConfirmedBanner(true);
+    }
+  }, []);
+
   useEffect(() => {
     supabase.auth.getUser().then(async ({ data }) => {
       const u = data.user;
@@ -55,6 +148,10 @@ function LoginForm() {
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setAuthMethod("recovery");
+        return;
+      }
       if (session?.user) {
         setUser(session.user.email ?? null);
         const { data: roles } = await supabase
@@ -68,7 +165,8 @@ function LoginForm() {
         if (!redirect && userIsAdmin) {
           redirect = "/admin";
         }
-        if (event === "SIGNED_IN") {
+        // Only auto-redirect if user did not just arrive from an external email verification link
+        if (event === "SIGNED_IN" && !verificationConfirmedBanner) {
           window.location.href = redirect || "/";
         }
       }
@@ -77,12 +175,14 @@ function LoginForm() {
     return () => {
       listener.subscription.unsubscribe();
     };
-  }, [nextUrl]);
+  }, [nextUrl, verificationConfirmedBanner]);
 
   const handleRedirectAfterLogin = async () => {
     let redirect = nextUrl && nextUrl.startsWith("/") && !nextUrl.startsWith("//") ? nextUrl : null;
     if (!redirect) {
-      const { data: { user: currentUser } } = await supabase.auth.getUser();
+      const {
+        data: { user: currentUser },
+      } = await supabase.auth.getUser();
       if (currentUser) {
         const { data: roles } = await supabase
           .from("admin_roles")
@@ -140,13 +240,15 @@ function LoginForm() {
   // Email & Password Auth (Primary)
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
     setMsg({ text: "", type: "info" });
+    setShowResendVerification(false);
     setBusy(true);
 
     try {
       if (mode === "in") {
         const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: cleanEmail,
           password,
         });
         if (error) throw error;
@@ -159,7 +261,7 @@ function LoginForm() {
             : undefined;
 
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: cleanEmail,
           password,
           options: {
             emailRedirectTo,
@@ -167,18 +269,125 @@ function LoginForm() {
         });
         if (error) throw error;
 
+        // Supabase returns user with empty identities array when email already exists!
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setMode("in");
+          setShowResendVerification(true);
+          setMsg({
+            text: "An account with this email already exists! Please tap 'Continue with Google' above, Sign In with your existing password, or tap 'Forgot Password'.",
+            type: "info",
+          });
+          return;
+        }
+
         if (data.session) {
           setMsg({ text: "Account created and signed in!", type: "success" });
           await handleRedirectAfterLogin();
         } else {
+          setShowResendVerification(true);
           setMsg({
-            text: `Verification email sent to ${email}. Please check your inbox and click the link to activate your account.`,
+            text: `Verification link sent to ${cleanEmail}! Check Inbox/Spam, click the link, then return here to Sign In (or you will be signed in automatically on web).`,
             type: "success",
           });
         }
       }
     } catch (err: unknown) {
-      setMsg({ text: (err as Error).message || "Authentication error", type: "error" });
+      const rawMsg = (err as Error).message || "Authentication error";
+      const lower = rawMsg.toLowerCase();
+      if (lower.includes("email not confirmed")) {
+        setShowResendVerification(true);
+        setMsg({
+          text: "Your email is not confirmed yet. Check your Gmail Inbox/Spam for the confirmation link, or tap 'Resend Verification Email' below.",
+          type: "error",
+        });
+      } else if (lower.includes("invalid login credentials")) {
+        setShowResendVerification(true);
+        setMsg({
+          text: "Invalid email or password. Note: if you created this email using 'Continue with Google', tap Google above — or if your confirmation link wasn't completed yet, tap 'Resend Verification' or 'Forgot Password'.",
+          type: "error",
+        });
+      } else if (lower.includes("rate limit") || lower.includes("429")) {
+        setMsg({
+          text: "Email rate limit reached for this hour. Tap 'Continue with Google' above for instant login with zero delay!",
+          type: "error",
+        });
+      } else {
+        setMsg({ text: rawMsg, type: "error" });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setMsg({ text: "Enter your email address first so we can resend verification.", type: "error" });
+      return;
+    }
+    setBusy(true);
+    setMsg({ text: "", type: "info" });
+    try {
+      const emailRedirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/login?next=${encodeURIComponent(nextUrl || "/")}`
+          : undefined;
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: cleanEmail,
+        options: { emailRedirectTo },
+      });
+      if (error) throw error;
+      setMsg({
+        text: `Fresh verification link sent to ${cleanEmail}. Please open it, then come back to Sign In.`,
+        type: "success",
+      });
+    } catch (err: unknown) {
+      setMsg({
+        text: (err as Error).message || "Could not resend verification email. Try Continue with Google.",
+        type: "error",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setMsg({ text: "Enter your email address first to receive a password reset link.", type: "error" });
+      return;
+    }
+    setBusy(true);
+    setMsg({ text: "", type: "info" });
+    try {
+      const redirectTo =
+        typeof window !== "undefined" ? `${window.location.origin}/login?type=recovery` : undefined;
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
+      if (error) throw error;
+      setMsg({
+        text: `Password reset email sent to ${cleanEmail}! Click the link in Gmail to set a new password.`,
+        type: "success",
+      });
+    } catch (err: unknown) {
+      setMsg({ text: (err as Error).message || "Could not send password reset email.", type: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg({ text: "", type: "info" });
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setMsg({ text: "Password updated! Redirecting you now…", type: "success" });
+      setAuthMethod("password");
+      await handleRedirectAfterLogin();
+    } catch (err: unknown) {
+      setMsg({ text: (err as Error).message || "Could not update password.", type: "error" });
     } finally {
       setBusy(false);
     }
@@ -187,6 +396,7 @@ function LoginForm() {
   // OTP Login Flow (Secondary alternative)
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
     setMsg({ text: "", type: "info" });
     setBusy(true);
 
@@ -197,7 +407,7 @@ function LoginForm() {
           : undefined;
 
       const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim(),
+        email: cleanEmail,
         options: {
           shouldCreateUser: true,
           emailRedirectTo,
@@ -207,11 +417,19 @@ function LoginForm() {
 
       setOtpSent(true);
       setMsg({
-        text: `6-digit login code sent to ${email}! Enter it below to sign in.`,
+        text: `Login OTP / Magic Link sent to ${cleanEmail}! Check Inbox & Spam. Enter the numeric code below (or click 'Continue with Google' if no code appears in template).`,
         type: "success",
       });
     } catch (err: unknown) {
-      setMsg({ text: (err as Error).message || "Could not send OTP", type: "error" });
+      const raw = (err as Error).message || "Could not send OTP";
+      if (raw.toLowerCase().includes("rate limit") || raw.includes("429")) {
+        setMsg({
+          text: "Hourly email limit reached on Supabase mailer. Use 'Continue with Google' above for instant login, or configure Custom SMTP in Supabase.",
+          type: "error",
+        });
+      } else {
+        setMsg({ text: raw, type: "error" });
+      }
     } finally {
       setBusy(false);
     }
@@ -219,13 +437,15 @@ function LoginForm() {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanCode = otpCode.trim();
     setMsg({ text: "", type: "info" });
     setBusy(true);
 
     try {
       const { error } = await supabase.auth.verifyOtp({
-        email: email.trim(),
-        token: otpCode.trim(),
+        email: cleanEmail,
+        token: cleanCode,
         type: "email",
       });
       if (error) throw error;
@@ -246,32 +466,34 @@ function LoginForm() {
     await supabase.auth.signOut();
     setUser(null);
     setIsAdmin(false);
+    setVerificationConfirmedBanner(false);
     setMsg({ text: "Signed out successfully", type: "info" });
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] flex flex-col justify-between text-slate-900">
-      {/* ── Top Navbar ── */}
-      <header className="border-b border-white/10 bg-[#0A1128] text-white">
+    <div
+      className={`min-h-screen flex flex-col justify-between ${
+        device.isNativeApp ? "bg-[#060B19] text-slate-100" : "bg-[#F4F6FB] text-slate-900"
+      }`}
+    >
+      {/* ── Top Navbar (Web Only; Native App uses NativeAppShell Header) ── */}
+      <header className="upr-web-only border-b border-white/10 bg-[#0A1128] text-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 sm:px-6 py-3.5">
           <Link href="/" className="flex items-center gap-1.5 font-black text-lg">
             <span className="text-[#FFB800]">◆</span>
             <span>{ORG_NAME}</span>
           </Link>
-          <Link
-            href="/"
-            className="text-xs font-bold text-slate-300 hover:text-white transition-colors"
-          >
+          <Link href="/" className="text-xs font-bold text-slate-300 hover:text-white transition-colors">
             ← Back to home
           </Link>
         </div>
       </header>
 
       {/* ── Centered Card ── */}
-      <div className="w-full max-w-sm mx-auto px-4 py-12">
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-7 shadow-xl">
+      <div className="w-full max-w-sm mx-auto px-4 py-8 sm:py-12">
+        <div className="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-7 shadow-xl text-slate-900">
           {/* Logo & Header */}
-          <div className="mb-6 text-center">
+          <div className="mb-5 text-center">
             <div className="inline-flex items-center gap-1.5 text-xl font-black text-slate-900 tracking-tight">
               <span className="text-[#FFB800]">◆</span>
               <span>{ORG_NAME}</span>
@@ -279,7 +501,45 @@ function LoginForm() {
             <p className="text-slate-500 text-xs mt-1">Player &amp; Host Esports Portal</p>
           </div>
 
-          {user ? (
+          {verificationConfirmedBanner && (
+            <div className="mb-4 rounded-2xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-bold text-emerald-900 space-y-1.5">
+              <p>✅ Email verified successfully!</p>
+              <p className="text-[11px] font-medium text-emerald-800">
+                {user
+                  ? "If you tapped the email link from Gmail in Chrome, go back to the Uprising Android App and Sign In with your email & password — your account is now active."
+                  : "Your account is active. Enter your email and password below to sign in."}
+              </p>
+            </div>
+          )}
+
+          {authMethod === "recovery" ? (
+            <form onSubmit={handleUpdateRecoveredPassword} className="space-y-3">
+              <p className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                Set New Password
+              </p>
+              <input
+                type="password"
+                required
+                minLength={8}
+                placeholder="New password (8+ characters)"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 outline-none focus:border-blue-600 focus:bg-white"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] px-4 py-3 font-black text-xs sm:text-sm text-slate-950 disabled:opacity-50 cursor-pointer"
+              >
+                {busy ? "Saving…" : "Save Password & Sign In →"}
+              </button>
+              {msg.text && (
+                <p className="text-xs rounded-xl p-3 font-semibold bg-emerald-50 border border-emerald-200 text-emerald-800">
+                  {msg.text}
+                </p>
+              )}
+            </form>
+          ) : user ? (
             /* Signed-in state */
             <div className="space-y-4">
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
@@ -317,7 +577,7 @@ function LoginForm() {
                 </Link>
                 <button
                   onClick={signOut}
-                  className="w-full rounded-xl border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 py-2.5 text-xs font-semibold transition-colors mt-1"
+                  className="w-full rounded-xl border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 py-2.5 text-xs font-semibold transition-colors mt-1 cursor-pointer"
                 >
                   Sign out
                 </button>
@@ -371,7 +631,7 @@ function LoginForm() {
                     <p className="text-[11px] text-slate-500">
                       {mode === "in"
                         ? "Enter your email & password to continue"
-                        : "Enter password to receive confirmation email"}
+                        : "Enter email & password (8+ chars) to activate"}
                     </p>
                   </div>
 
@@ -404,14 +664,35 @@ function LoginForm() {
                       : "Create Account & Send Verification →"}
                   </button>
 
+                  {/* Forgot / Resend Helpers */}
+                  <div className="flex items-center justify-between gap-2 text-[11px] pt-0.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleForgotPassword}
+                      className="text-blue-600 hover:underline font-bold cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                    {showResendVerification && (
+                      <button
+                        type="button"
+                        onClick={handleResendVerification}
+                        className="text-emerald-700 hover:underline font-bold cursor-pointer"
+                      >
+                        Resend Verification Link
+                      </button>
+                    )}
+                  </div>
+
                   <div className="pt-1 text-center">
                     <button
                       type="button"
                       onClick={() => {
                         setMode(mode === "in" ? "up" : "in");
                         setMsg({ text: "", type: "info" });
+                        setShowResendVerification(false);
                       }}
-                      className="text-xs text-slate-600 hover:text-slate-900 transition-colors"
+                      className="text-xs text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
                     >
                       {mode === "in" ? (
                         <>
@@ -437,7 +718,7 @@ function LoginForm() {
                         setOtpCode("");
                         setMsg({ text: "", type: "info" });
                       }}
-                      className="text-xs text-slate-400 hover:text-blue-600 transition-colors flex items-center justify-center gap-1 mx-auto cursor-pointer"
+                      className="text-xs text-slate-500 hover:text-blue-600 transition-colors flex items-center justify-center gap-1 mx-auto cursor-pointer"
                     >
                       <span>⚡</span>
                       <span>
@@ -458,7 +739,7 @@ function LoginForm() {
                       <span>⚡</span> One-Time Code (OTP) Login
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      We will send a 6-digit login code to your email
+                      We will send a login OTP / confirmation email to your inbox
                     </p>
                   </div>
 
@@ -475,9 +756,9 @@ function LoginForm() {
                       <button
                         type="submit"
                         disabled={busy || !email.trim()}
-                        className="w-full py-3 rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-xs sm:text-sm disabled:opacity-50 transition-all shadow-md"
+                        className="w-full py-3 rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-xs sm:text-sm disabled:opacity-50 transition-all shadow-md cursor-pointer"
                       >
-                        {busy ? "Sending Code…" : "Send 6-Digit Code →"}
+                        {busy ? "Sending Code…" : "Send OTP Code →"}
                       </button>
                     </form>
                   ) : (
@@ -491,7 +772,7 @@ function LoginForm() {
                         required
                         autoFocus
                         maxLength={8}
-                        placeholder="Enter 6-digit code"
+                        placeholder="Enter 6-8 digit code"
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ""))}
                         className="w-full rounded-xl border border-blue-400 bg-slate-50 px-4 py-2.5 text-center text-lg font-mono font-black tracking-widest text-slate-900 outline-none focus:border-blue-600 focus:bg-white transition-colors"
@@ -499,7 +780,7 @@ function LoginForm() {
                       <button
                         type="submit"
                         disabled={busy || otpCode.length < 6}
-                        className="w-full py-3 rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-xs sm:text-sm disabled:opacity-50 transition-all shadow-md"
+                        className="w-full py-3 rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-xs sm:text-sm disabled:opacity-50 transition-all shadow-md cursor-pointer"
                       >
                         {busy ? "Verifying…" : "Verify & Sign In →"}
                       </button>
@@ -509,7 +790,7 @@ function LoginForm() {
                           setOtpSent(false);
                           setOtpCode("");
                         }}
-                        className="text-xs text-slate-400 hover:text-slate-800 transition-colors text-center w-full block"
+                        className="text-xs text-slate-400 hover:text-slate-800 transition-colors text-center w-full block cursor-pointer"
                       >
                         ← Resend code or change email
                       </button>
@@ -523,7 +804,7 @@ function LoginForm() {
                         setAuthMethod("password");
                         setMsg({ text: "", type: "info" });
                       }}
-                      className="text-xs text-slate-500 hover:text-slate-900 transition-colors"
+                      className="text-xs text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
                     >
                       ← Back to Password login
                     </button>
@@ -549,20 +830,20 @@ function LoginForm() {
           )}
         </div>
 
-        <p className="mt-6 text-center text-xs text-slate-500">
+        <p className="mt-6 text-center text-xs text-slate-400">
           Need help?{" "}
           <a
             href={`https://wa.me/${SUPPORT_WHATSAPP}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-emerald-700 hover:underline font-bold"
+            className="text-emerald-500 hover:underline font-bold"
           >
             WhatsApp Support
           </a>
         </p>
       </div>
 
-      <footer className="text-center py-4 text-xs text-slate-400 border-t border-slate-200 bg-white">
+      <footer className="upr-web-only text-center py-4 text-xs text-slate-400 border-t border-slate-200 bg-white">
         © 2026 {ORG_NAME}. All rights reserved.
       </footer>
     </div>
@@ -573,8 +854,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-[#FFB800]" />
+        <div className="min-h-screen bg-[#060B19] flex items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-600 border-t-[#FFB800]" />
         </div>
       }
     >
