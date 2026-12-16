@@ -1169,7 +1169,7 @@ function PhaseBPaying({ order, events, teamName, whatsapp, onSubmitted, onBack }
             {formatINR(order.total_paise)}
           </p>
           <p className="text-xs text-slate-500 mt-1">
-            Official UPI Payment QR · Valid for 5 minutes
+            Official UPI Payment QR · Valid for {Math.round(SLOT_HOLD_SECONDS / 60)} minutes
           </p>
         </div>
 

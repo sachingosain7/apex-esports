@@ -107,10 +107,12 @@ function SkeletonCard() {
 
 function RegistrationCard({
   reg,
+  nowMs,
   onCancel,
   cancelling,
 }: {
   reg: MyRegistration;
+  nowMs: number;
   onCancel: (id: string) => void;
   cancelling: boolean;
 }) {
@@ -131,8 +133,9 @@ function RegistrationCard({
   const isConfirmed = reg.status === "confirmed";
   const isPending = reg.status === "pending_payment";
   const orderExpired =
+    nowMs > 0 &&
     reg.order_expires_at != null &&
-    new Date(reg.order_expires_at).getTime() < Date.now();
+    new Date(reg.order_expires_at).getTime() < nowMs;
 
   return (
     <div className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm text-slate-900">
@@ -281,6 +284,7 @@ export default function ProfilePage() {
   const [regs, setRegs] = useState<MyRegistration[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<TabFilter>("all");
+  const [nowMs, setNowMs] = useState(0);
 
   const loadRegistrations = useCallback(async () => {
     let regData: any[] = [];
@@ -359,8 +363,8 @@ export default function ProfilePage() {
       .map((r) => (r as unknown as { order_id: string }).order_id)
       .filter(Boolean);
 
-    let utrMap: Record<string, string> = {};
-    let payStatusMap: Record<string, string> = {};
+    const utrMap: Record<string, string> = {};
+    const payStatusMap: Record<string, string> = {};
     if (orderIds.length > 0) {
       const { data: payData } = await supabase
         .from("payments")
@@ -429,6 +433,7 @@ export default function ProfilePage() {
   }, []);
 
   useEffect(() => {
+    setNowMs(Date.now());
     supabase.auth.getUser().then(async ({ data }) => {
       const email = data.user?.email ?? null;
       setUserEmail(email);
@@ -455,7 +460,7 @@ export default function ProfilePage() {
   }, [loadRegistrations]);
 
   const filtered = (regs ?? []).filter((r) => {
-    const isPast = new Date(r.event_starts_at).getTime() < Date.now();
+    const isPast = nowMs > 0 && new Date(r.event_starts_at).getTime() < nowMs;
     if (tab === "upcoming") return !isPast;
     if (tab === "past") return isPast;
     if (tab === "pending") return r.status === "pending_payment" || r.status === "pending_verification";
@@ -492,22 +497,26 @@ export default function ProfilePage() {
   return (
     <div className="min-h-screen bg-[#F4F6FB] flex flex-col text-slate-900 pb-20">
       {/* ── Navbar ── */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0A1128] text-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 sm:px-6 py-3.5">
-          <Link href="/" className="flex items-center gap-1.5 font-black text-lg">
-            <span className="text-[#FFB800]">◆</span>
-            <span>{ORG_NAME}</span>
+      <header className="sticky top-0 z-30 border-b border-white/10 upr-glass-nav text-white safe-top">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 sm:px-6 py-3 min-w-0">
+          <Link href="/" className="upr-logo-wrap flex items-center gap-2 font-black text-base sm:text-lg min-w-0 shrink">
+            <img
+              src="/uprising-logo.jpg"
+              alt={`${ORG_NAME} Logo`}
+              className="upr-logo-motion w-7 h-7 rounded-lg object-cover border border-amber-400/40 shrink-0"
+            />
+            <span className="upr-logo-brand truncate">{ORG_NAME}</span>
           </Link>
 
-          <nav className="flex items-center gap-4 text-xs sm:text-sm font-semibold">
-            <Link href="/" className="text-slate-300 hover:text-white transition-colors">
+          <nav className="flex items-center gap-2 sm:gap-4 text-[11px] sm:text-sm font-semibold shrink-0">
+            <Link href="/" className="text-slate-300 hover:text-white transition-colors whitespace-nowrap">
               Lobbies
             </Link>
-            <Link href="/my-tournaments" className="text-slate-300 hover:text-white transition-colors">
-              Find Room (UTR)
+            <Link href="/my-tournaments" className="text-slate-300 hover:text-white transition-colors whitespace-nowrap">
+              Find Room
             </Link>
             {isAdmin && (
-              <Link href="/admin" className="text-amber-300 font-bold hover:underline">
+              <Link href="/admin" className="text-amber-300 font-bold hover:underline whitespace-nowrap">
                 ⚡ Admin
               </Link>
             )}
@@ -600,6 +609,7 @@ export default function ProfilePage() {
               <RegistrationCard
                 key={reg.id}
                 reg={reg}
+                nowMs={nowMs}
                 onCancel={() => {}}
                 cancelling={false}
               />

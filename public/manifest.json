@@ -19,7 +19,7 @@
   "shortcuts": [
     {
       "name": "Browse Scrims",
-      "url": "/#scrims",
+      "url": "/#tournaments",
       "description": "View open daily scrim lobbies"
     },
     {

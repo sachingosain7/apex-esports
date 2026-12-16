@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { extractLobbyLabel } from "@/lib/matchIdp";
@@ -1346,30 +1347,30 @@ export default function Home() {
       <header className="sticky top-0 z-30 border-b border-white/[0.08] upr-glass-nav text-white w-full safe-top">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-3 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4 w-full">
           {/* Brand Logo */}
-          <a href="/" className="upr-logo-wrap flex items-center gap-2 text-base sm:text-xl font-black tracking-tight shrink min-w-0">
+          <Link href="/" className="upr-logo-wrap flex items-center gap-2 text-base sm:text-xl font-black tracking-tight shrink min-w-0">
             <img
               src="/uprising-logo.jpg"
               alt={`${ORG_NAME} Logo`}
               className="upr-logo-motion w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
             />
             <span className="upr-logo-brand truncate">{ORG_NAME}</span>
-          </a>
+          </Link>
 
           {/* Desktop Navigation Links */}
           <nav className="hidden lg:flex items-center gap-5 text-sm font-semibold text-slate-300">
             <a href="#tournaments" className="upr-pop-link hover:text-white transition-colors">
               Tournaments
             </a>
-            <a href="/how-it-works" className="upr-pop-link hover:text-white transition-colors">
+            <Link href="/how-it-works" className="upr-pop-link hover:text-white transition-colors">
               How it works
-            </a>
-            <a href="/my-tournaments" className="upr-pop-link hover:text-white transition-colors flex items-center gap-1">
+            </Link>
+            <Link href="/my-tournaments" className="upr-pop-link hover:text-white transition-colors flex items-center gap-1">
               <span>🔑</span>
               <span>Room ID &amp; Password</span>
-            </a>
-            <a href="/faq" className="upr-pop-link hover:text-white transition-colors">
+            </Link>
+            <Link href="/faq" className="upr-pop-link hover:text-white transition-colors">
               FAQ
-            </a>
+            </Link>
             <button
               onClick={() => setUtrModalOpen(true)}
               className="upr-pop-link hover:text-[#FFB800] transition-colors flex items-center gap-1 cursor-pointer"
@@ -1385,47 +1386,47 @@ export default function Home() {
             <PlayerNotificationBell isAdmin={isAdmin} />
 
             {/* Quick Room ID pill on mobile */}
-            <a
+            <Link
               href="/my-tournaments"
               className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-bold text-white hover:bg-white/20 transition-all shrink-0"
               title="View 3-Match IDP & Room Credentials"
             >
               <span>🔑</span>
               <span className="hidden xs:inline">Room ID</span>
-            </a>
+            </Link>
 
             {/* Direct 1-Tap Host Discord & Admin Pills (for Admins Only) */}
             {isAdmin && (
               <>
-                <a
+                <Link
                   href="/comms"
                   className="inline-flex items-center gap-1 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-black text-white transition-all shrink-0 shadow-xs"
                   title="Direct Match Discord (Chat & Voice) without opening Admin dashboard"
                 >
                   <span>💬</span>
                   <span className="hidden xs:inline">Discord</span>
-                </a>
-                <a
+                </Link>
+                <Link
                   href="/admin"
                   className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 border border-amber-500/40 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-bold text-amber-300 hover:bg-amber-500/30 transition-all shrink-0"
                   title="Open Admin Dashboard"
                 >
                   <span>⚡</span>
                   <span className="hidden xs:inline">Admin</span>
-                </a>
+                </Link>
               </>
             )}
 
             {/* Desktop user profile & sign out */}
             {userEmail ? (
               <div className="hidden sm:flex items-center gap-2">
-                <a
+                <Link
                   href="/profile"
                   className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs text-white font-medium hover:bg-white/20 transition-colors max-w-[140px] truncate"
                   title={userEmail}
                 >
                   {userEmail}
-                </a>
+                </Link>
                 <button
                   onClick={async () => {
                     await supabase.auth.signOut();
@@ -1438,12 +1439,12 @@ export default function Home() {
                 </button>
               </div>
             ) : (
-              <a
+              <Link
                 href="/login"
                 className="rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] px-3 sm:px-4 py-1.5 text-xs font-black text-slate-950 transition-colors hidden sm:inline-block shadow-sm"
               >
                 Sign In
-              </a>
+              </Link>
             )}
 
             {/* 3-Dash Shortcut Window Button (☰) - Always visible for quick shortcuts & Sign Out */}
@@ -1534,14 +1535,14 @@ export default function Home() {
                 ) : (
                   <div className="space-y-2">
                     <p className="text-xs text-slate-300">You are browsing as Guest.</p>
-                    <a
+                    <Link
                       href="/login"
                       onClick={() => setMobileMenuOpen(false)}
                       className="w-full py-2.5 px-3 rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 transition-all"
                     >
                       <span>⚡</span>
                       <span>Sign In / Register →</span>
-                    </a>
+                    </Link>
                   </div>
                 )}
               </div>
@@ -1569,23 +1570,23 @@ export default function Home() {
                     <span>Major Leagues</span>
                   </a>
                   {isAdmin && (
-                    <a
+                    <Link
                       href="/comms"
                       onClick={() => setMobileMenuOpen(false)}
                       className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#5865F2]/25 border border-[#5865F2]/50 text-white font-black transition-colors"
                     >
                       <span className="text-base">💬</span>
                       <span>Direct Match Discord (Host)</span>
-                    </a>
+                    </Link>
                   )}
-                  <a
+                  <Link
                     href="/my-tournaments"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-blue-500/15 text-blue-300 border border-blue-500/30 transition-colors"
                   >
                     <span className="text-base">🔑</span>
                     <span>3-Match IDP &amp; Credentials</span>
-                  </a>
+                  </Link>
                   <button
                     onClick={() => {
                       setMobileMenuOpen(false);
@@ -1596,70 +1597,70 @@ export default function Home() {
                     <span className="text-base">🔍</span>
                     <span>Find My Room (UTR Search)</span>
                   </button>
-                  <a
+                  <Link
                     href="/profile"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
                   >
                     <span className="text-base">📋</span>
                     <span>My Bookings &amp; Teams</span>
-                  </a>
-                  <a
+                  </Link>
+                  <Link
                     href="/how-it-works"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
                   >
                     <span className="text-base">⚡</span>
                     <span>How It Works (Step Guide)</span>
-                  </a>
-                  <a
+                  </Link>
+                  <Link
                     href="/comms"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#5865F2]/20 border border-[#5865F2]/40 text-indigo-200 hover:text-white transition-colors"
                   >
                     <span className="text-base">🎙️</span>
                     <span>Lobby Discord Chat &amp; Voice</span>
-                  </a>
-                  <a
+                  </Link>
+                  <Link
                     href="/download-app"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 hover:text-white font-bold transition-colors"
                   >
                     <span className="text-base">📱</span>
                     <span>Get Android App (.APK Link)</span>
-                  </a>
-                  <a
+                  </Link>
+                  <Link
                     href="/faq"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
                   >
                     <span className="text-base">❓</span>
                     <span>FAQ &amp; Help Center</span>
-                  </a>
-                  <a
+                  </Link>
+                  <Link
                     href="/fair-play"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
                   >
                     <span className="text-base">🛡️</span>
                     <span>Fair Play &amp; Rules</span>
-                  </a>
-                  <a
+                  </Link>
+                  <Link
                     href="/refund-policy"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
                   >
                     <span className="text-base">↩️</span>
                     <span>Refund Policy</span>
-                  </a>
-                  <a
+                  </Link>
+                  <Link
                     href="/contact-us"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
                   >
                     <span className="text-base">✉️</span>
                     <span>Contact &amp; About Us</span>
-                  </a>
+                  </Link>
                   <a
                     href={`https://wa.me/${SUPPORT_WHATSAPP}`}
                     target="_blank"
@@ -1670,14 +1671,14 @@ export default function Home() {
                     <span>WhatsApp Support (+91 {SUPPORT_WHATSAPP})</span>
                   </a>
                   {isAdmin && (
-                    <a
+                    <Link
                       href="/admin"
                       onClick={() => setMobileMenuOpen(false)}
                       className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 transition-colors"
                     >
                       <span className="text-base">⚡</span>
                       <span>Admin Command Dashboard</span>
-                    </a>
+                    </Link>
                   )}
                 </nav>
               </div>
@@ -1742,20 +1743,20 @@ export default function Home() {
                 <span>🔍</span>
                 <span>Paid? Get Room Details</span>
               </button>
-              <a
+              <Link
                 href="/how-it-works"
                 className="upr-shine rounded-full bg-white/5 hover:bg-white/15 text-slate-200 font-bold px-4 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm border border-white/15 transition-all flex items-center gap-1.5"
               >
                 <span>⚡</span>
                 <span>How it works</span>
-              </a>
-              <a
+              </Link>
+              <Link
                 href="/download-app"
                 className="upr-shine rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-bold px-4 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm border border-emerald-400/35 transition-all flex items-center gap-1.5"
               >
                 <span>📱</span>
                 <span>Android App</span>
-              </a>
+              </Link>
             </div>
           </div>
 
@@ -1803,7 +1804,7 @@ export default function Home() {
               </div>
             </div>
 
-            <a
+            <Link
               href="/comms"
               className="upr-pop-subcard rounded-2xl border border-[#5865F2]/40 bg-[#5865F2]/15 backdrop-blur-md px-3.5 py-3 flex items-center gap-3 min-w-0 hover:bg-[#5865F2]/25 transition-colors"
             >
@@ -1818,7 +1819,7 @@ export default function Home() {
                   Floats across pages →
                 </p>
               </div>
-            </a>
+            </Link>
           </div>
         </div>
       </section>
@@ -1847,19 +1848,19 @@ export default function Home() {
                 </h2>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <a
+                <Link
                   href="/how-it-works"
                   className="text-xs font-extrabold text-blue-700 hover:underline"
                 >
                   Full Step Guide →
-                </a>
+                </Link>
                 <span className="text-slate-300">·</span>
-                <a
+                <Link
                   href="/faq"
                   className="text-xs font-extrabold text-slate-600 hover:text-slate-900 hover:underline"
                 >
                   FAQ
-                </a>
+                </Link>
               </div>
             </div>
 
@@ -1876,13 +1877,13 @@ export default function Home() {
                     Lock Slots 5–25 for your squad in 30 seconds with Team Name &amp; WhatsApp.
                   </p>
                 </div>
-                <a
+                <Link
                   href="/register"
                   className="upr-shine inline-flex items-center justify-between rounded-lg bg-[#0A1128] hover:bg-slate-800 text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
                 >
                   <span>Go to Register</span>
                   <span>→</span>
-                </a>
+                </Link>
               </div>
 
               <div className="upr-pop-card rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
@@ -1897,13 +1898,13 @@ export default function Home() {
                     Scan QR or pay via UPI app. Transparent refund protection if QR expires or lobby cancels.
                   </p>
                 </div>
-                <a
+                <Link
                   href="/refund-policy"
                   className="upr-shine inline-flex items-center justify-between rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 font-bold px-3 py-1.5 text-[11px] transition-colors"
                 >
                   <span>Refund &amp; Payment Rules</span>
                   <span>→</span>
-                </a>
+                </Link>
               </div>
 
               <div className="upr-pop-card rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
@@ -1918,13 +1919,13 @@ export default function Home() {
                     Credentials drop 15m before Match 1 on site, notification bell &amp; Gmail inbox.
                   </p>
                 </div>
-                <a
+                <Link
                   href="/my-tournaments"
                   className="upr-shine inline-flex items-center justify-between rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
                 >
                   <span>Open My Registrations</span>
                   <span>→</span>
-                </a>
+                </Link>
               </div>
 
               <div className="upr-pop-card rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-2.5">
@@ -1939,13 +1940,13 @@ export default function Home() {
                     Someone sitting in your slot? Tell admins live in voice/text chat to kick intruders.
                   </p>
                 </div>
-                <a
+                <Link
                   href="/comms"
                   className="upr-shine inline-flex items-center justify-between rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold px-3 py-1.5 text-[11px] transition-colors"
                 >
                   <span>Open Lobby Comms</span>
                   <span>→</span>
-                </a>
+                </Link>
               </div>
             </div>
           </section>
@@ -2180,12 +2181,12 @@ export default function Home() {
                 >
                   🔍 Lookup by UTR
                 </button>
-                <a
+                <Link
                   href="/my-tournaments"
                   className="upr-shine flex-1 sm:flex-none text-center rounded-xl bg-[#0A1128] hover:bg-slate-800 text-white font-black px-5 py-2.5 text-xs sm:text-sm transition-colors"
                 >
                   My registrations →
-                </a>
+                </Link>
               </div>
             </div>
           </section>
@@ -2268,12 +2269,12 @@ export default function Home() {
               >
                 Clear
               </button>
-              <a
+              <Link
                 href={"/register?e=" + sel.join(",")}
                 className="upr-shine rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 px-4 sm:px-6 py-2 sm:py-2.5 text-xs sm:text-sm font-black transition-all shadow-lg shadow-amber-500/25 shrink-0"
               >
                 Register selected →
-              </a>
+              </Link>
             </div>
           </div>
         </div>

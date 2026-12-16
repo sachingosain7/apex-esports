@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import {
@@ -8531,12 +8532,12 @@ export default function AdminPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <a
+            <Link
               href="/"
               className="text-center py-2 rounded-xl text-xs font-bold border border-white/15 hover:bg-white/10 text-slate-200 transition-colors"
             >
               ← Public Site
-            </a>
+            </Link>
             <button
               onClick={async () => {
                 await supabase.auth.signOut();
@@ -8576,14 +8577,14 @@ export default function AdminPage() {
 
           {/* Quick Action Links + App-Style Payment Notification Bell + 1-Tap Discord Hub */}
           <div className="flex items-center gap-2 sm:gap-3">
-            <a
+            <Link
               href="/comms"
               className="rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-xs font-black text-white px-2.5 sm:px-3 py-1.5 sm:py-2 transition-colors inline-flex items-center gap-1.5 shadow-xs"
               title="Open full-screen Discord Server Console for all matches"
             >
               <span>💬</span>
               <span className="hidden xs:inline">Discord</span>
-            </a>
+            </Link>
 
             {/* ── Top-Right App-Style Notification Bell Icon (🔔) ── */}
             <div className="relative" ref={notifDropdownRef}>
@@ -8735,13 +8736,13 @@ export default function AdminPage() {
               )}
             </div>
 
-            <a
+            <Link
               href="/"
               className="rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-bold text-white px-3 py-1.5 transition-colors hidden sm:inline-flex items-center gap-1.5"
             >
               <span>🌐</span>
               <span>View Public Site</span>
-            </a>
+            </Link>
             <button
               onClick={async () => {
                 await supabase.auth.signOut();
