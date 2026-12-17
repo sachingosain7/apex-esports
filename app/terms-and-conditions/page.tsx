@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ORG_NAME, SITE_DOMAIN, SUPPORT_EMAIL } from "@/lib/config";
+import { ORG_NAME, SITE_DOMAIN, SUPPORT_EMAIL, LEGAL_BUSINESS_NAME, PROPRIETOR_NAME, BUSINESS_ENTITY_TYPE, BUSINESS_ADDRESS, SUPPORT_PHONE } from "@/lib/config";
 import { PublicSubHeader } from "@/components/PublicSubHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -35,9 +35,20 @@ export default function TermsAndConditionsPage() {
             <section className="space-y-1.5">
               <h2 className="text-base sm:text-lg font-black text-slate-900">1. Who We Are</h2>
               <p>
-                {ORG_NAME} (&ldquo;we&rdquo;, &ldquo;our&rdquo;, &ldquo;us&rdquo;) operates{" "}
-                <strong>{SITE_DOMAIN}</strong>, an online organiser of community BGMI custom-room
+                {LEGAL_BUSINESS_NAME} (&ldquo;we&rdquo;, &ldquo;our&rdquo;, &ldquo;us&rdquo;) is a{" "}
+                {BUSINESS_ENTITY_TYPE} owned by <strong>{PROPRIETOR_NAME}</strong>, operating{" "}
+                <strong>{SITE_DOMAIN}</strong> — an online organiser of community BGMI custom-room
                 scrims, tournaments, and leagues in India.
+              </p>
+              <p>
+                Registered Address: <strong>{BUSINESS_ADDRESS}</strong> · Customer Care:{" "}
+                <a href={`tel:${SUPPORT_PHONE.replace(/\s/g, "")}`} className="text-blue-600 font-bold underline">
+                  {SUPPORT_PHONE}
+                </a>{" "}
+                · Email:{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="text-blue-600 font-bold underline break-all">
+                  {SUPPORT_EMAIL}
+                </a>
               </p>
             </section>
 
@@ -82,7 +93,7 @@ export default function TermsAndConditionsPage() {
                 or requesting verified organizer refunds—they cannot be transferred peer-to-peer.
                 Refund eligibility is governed strictly by our{" "}
                 <Link href="/refund-policy" className="text-blue-600 font-bold underline">
-                  Refund Policy
+                  Refund &amp; Cancellation Policy
                 </Link>
                 .
               </p>

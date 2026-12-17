@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ORG_NAME, SUPPORT_EMAIL, SUPPORT_WHATSAPP } from "@/lib/config";
+import { ORG_NAME, SUPPORT_EMAIL, SUPPORT_WHATSAPP, LEGAL_BUSINESS_NAME, PROPRIETOR_NAME, BUSINESS_ENTITY_TYPE, BUSINESS_ADDRESS, SUPPORT_PHONE, GSTIN } from "@/lib/config";
 
 export function SiteFooter({
   showPreFooter = true,
@@ -199,7 +199,7 @@ export function SiteFooter({
               <li>
                 <Link href="/refund-policy" className="upr-pop-link hover:text-white transition-colors inline-flex items-center gap-1.5">
                   <span>↩️</span>
-                  <span>Refund policy</span>
+                  <span>Refund &amp; Cancellation Policy</span>
                 </Link>
               </li>
               {isAdmin && (
@@ -211,6 +211,39 @@ export function SiteFooter({
                 </li>
               )}
             </ul>
+          </div>
+        </div>
+
+        {/* Business & Legal Information (payment-gateway / KYC compliance) */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5 mb-10">
+            <p className="text-white font-black text-xs uppercase tracking-wider mb-3">
+              Business &amp; Legal Information
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-2.5 text-[11px] leading-relaxed">
+              <div>
+                <p className="text-slate-500 font-bold uppercase tracking-wide">Legal Name</p>
+                <p className="text-slate-200 font-semibold">{LEGAL_BUSINESS_NAME}</p>
+                <p className="text-slate-400">({BUSINESS_ENTITY_TYPE} of {PROPRIETOR_NAME})</p>
+              </div>
+              <div>
+                <p className="text-slate-500 font-bold uppercase tracking-wide">Registered Address</p>
+                <p className="text-slate-200 font-semibold">{BUSINESS_ADDRESS}</p>
+              </div>
+              <div>
+                <p className="text-slate-500 font-bold uppercase tracking-wide">Customer Care</p>
+                <a href={`tel:${SUPPORT_PHONE.replace(/\s/g, "")}`} className="text-slate-200 font-semibold hover:text-white block">
+                  {SUPPORT_PHONE}
+                </a>
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="text-slate-200 font-semibold hover:text-white block break-all">
+                  {SUPPORT_EMAIL}
+                </a>
+              </div>
+              <div>
+                <p className="text-slate-500 font-bold uppercase tracking-wide">GSTIN</p>
+                <p className="text-slate-200 font-semibold">{GSTIN || "Not Applicable"}</p>
+              </div>
+            </div>
           </div>
         </div>
 

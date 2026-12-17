@@ -114,7 +114,7 @@ const FAQ_ITEMS: FaqItem[] = [
     question: "I accidentally paid twice for the same order.",
     answer:
       "Do not worry—duplicate payments for the same order are refunded in full after verification. Check our Refund Policy and message support with both UTR numbers.",
-    shortcutLabel: "View Refund Policy →",
+    shortcutLabel: "View Refund & Cancellation Policy →",
     shortcutHref: "/refund-policy",
   },
   {

@@ -42,7 +42,7 @@ function getRouteMeta(pathname: string): { title: string; isRootTab: boolean } {
   if (pathname.startsWith("/how-it-works")) return { title: "How It Works", isRootTab: false };
   if (pathname.startsWith("/faq")) return { title: "FAQ & Help", isRootTab: false };
   if (pathname.startsWith("/fair-play")) return { title: "Fair Play", isRootTab: false };
-  if (pathname.startsWith("/refund-policy")) return { title: "Refund Policy", isRootTab: false };
+  if (pathname.startsWith("/refund-policy")) return { title: "Refund & Cancellation Policy", isRootTab: false };
   if (pathname.startsWith("/contact")) return { title: "Support", isRootTab: false };
   if (pathname.startsWith("/about")) return { title: "About", isRootTab: false };
   return { title: ORG_NAME, isRootTab: false };
@@ -443,7 +443,7 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
                   { href: "/how-it-works", icon: "⚡", label: "How It Works" },
                   { href: "/fair-play", icon: "🛡️", label: "Fair Play Rules" },
                   { href: "/faq", icon: "❓", label: "FAQ & Help" },
-                  { href: "/refund-policy", icon: "↩️", label: "Refund Policy" },
+                  { href: "/refund-policy", icon: "↩️", label: "Refund & Cancellation" },
                   { href: "/contact-us", icon: "✉️", label: "Contact & About Us" },
                 ].map((item) => (
                   <Link

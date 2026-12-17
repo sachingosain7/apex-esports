@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ORG_NAME, SUPPORT_EMAIL, SUPPORT_WHATSAPP } from "@/lib/config";
+import { ORG_NAME, SUPPORT_EMAIL, SUPPORT_WHATSAPP, LEGAL_BUSINESS_NAME, PROPRIETOR_NAME, BUSINESS_ENTITY_TYPE, BUSINESS_ADDRESS, SUPPORT_PHONE, GSTIN } from "@/lib/config";
 import { PublicSubHeader } from "@/components/PublicSubHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -91,6 +91,45 @@ export default function ContactUsPage() {
             </div>
           </div>
 
+          {/* Business & Legal Information (payment-gateway / KYC compliance) */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="text-lg">🏢</span>
+              <h2 className="text-base sm:text-lg font-black text-slate-900">
+                Business &amp; Legal Information
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-semibold text-slate-800">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                Legal Name: <strong>{LEGAL_BUSINESS_NAME}</strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                Proprietor: <strong>{PROPRIETOR_NAME}</strong> ({BUSINESS_ENTITY_TYPE})
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 sm:col-span-2">
+                Registered Address: <strong>{BUSINESS_ADDRESS}</strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                Customer Care Phone:{" "}
+                <a href={`tel:${SUPPORT_PHONE.replace(/\s/g, "")}`} className="text-indigo-700 underline font-bold">
+                  {SUPPORT_PHONE}
+                </a>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                Support Email:{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="text-indigo-700 underline font-bold break-all">
+                  {SUPPORT_EMAIL}
+                </a>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                GSTIN: <strong>{GSTIN || "Not Applicable"}</strong>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                Website: <strong>uprisingesports.vercel.app</strong>
+              </div>
+            </div>
+          </section>
+
           {/* Designated Grievance Officer (Indian IT Rules & Banking Compliance) */}
           <section className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 sm:p-6 shadow-sm space-y-2">
             <div className="flex items-center gap-2">
@@ -106,12 +145,22 @@ export default function ContactUsPage() {
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-semibold text-slate-800 pt-1">
               <div className="rounded-xl bg-white border border-indigo-200/80 px-3.5 py-2.5">
-                Entity: <strong>{ORG_NAME} (MSME Services Proprietorship)</strong>
+                Entity: <strong>{LEGAL_BUSINESS_NAME}</strong> ({BUSINESS_ENTITY_TYPE} of{" "}
+                {PROPRIETOR_NAME})
+              </div>
+              <div className="rounded-xl bg-white border border-indigo-200/80 px-3.5 py-2.5">
+                Address: <strong>{BUSINESS_ADDRESS}</strong>
               </div>
               <div className="rounded-xl bg-white border border-indigo-200/80 px-3.5 py-2.5">
                 Grievance Email:{" "}
                 <a href={`mailto:${SUPPORT_EMAIL}`} className="text-indigo-700 underline font-bold">
                   {SUPPORT_EMAIL}
+                </a>
+              </div>
+              <div className="rounded-xl bg-white border border-indigo-200/80 px-3.5 py-2.5">
+                Grievance Phone:{" "}
+                <a href={`tel:${SUPPORT_PHONE.replace(/\s/g, "")}`} className="text-indigo-700 underline font-bold">
+                  {SUPPORT_PHONE}
                 </a>
               </div>
             </div>
@@ -161,7 +210,7 @@ export default function ContactUsPage() {
                 href="/refund-policy"
                 className="rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-900 font-bold px-4 py-2.5 text-xs transition-colors"
               >
-                ↩️ Refund Policy
+                ↩️ Refund &amp; Cancellation Policy
               </Link>
               <Link
                 href="/fair-play"

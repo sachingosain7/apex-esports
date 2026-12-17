@@ -5,8 +5,8 @@ import { PublicSubHeader } from "@/components/PublicSubHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
-  title: "Refund Policy",
-  description: `Clear entry-fee refund eligibility, duplicate payment rules, and how to claim a refund on ${ORG_NAME}.`,
+  title: "Refund & Cancellation Policy",
+  description: `Clear entry-fee refund eligibility, cancellation rules, duplicate payment rules, and how to claim a refund on ${ORG_NAME}.`,
 };
 
 const ELIGIBLE_CASES = [
@@ -74,16 +74,53 @@ export default function RefundPolicyPage() {
             <span>↩️</span>
             <span>Transparent Payment Protection</span>
           </span>
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight">Refund Policy</h1>
+          <h1 className="text-3xl sm:text-4xl font-black tracking-tight">
+            Refund &amp; Cancellation Policy
+          </h1>
           <p className="text-xs sm:text-sm text-slate-300">
-            When an entry fee is refunded, when it is not, and how to claim one quickly. · Last
-            updated: December 2026
+            How to cancel a booking, when an entry fee is refunded, when it is not, and how to claim
+            one quickly. · Last updated: December 2026
           </p>
         </div>
       </section>
 
       <main className="flex-1 py-8 sm:py-10">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
+          {/* Cancellation Policy */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-3 text-xs sm:text-sm text-slate-600 leading-relaxed">
+            <h2 className="text-lg sm:text-xl font-black text-slate-900">Cancellation Policy</h2>
+            <p>
+              A tournament slot is a limited-capacity reservation. Once your payment is verified and
+              your slot is confirmed, cancellation is governed as follows:
+            </p>
+            <ul className="list-disc pl-5 space-y-1.5">
+              <li>
+                <strong>Cancel before slot confirmation:</strong> if you have only placed a temporary
+                hold (or your UTR is still pending verification) you may cancel any time before the
+                organiser confirms your slot — no amount is deducted.
+              </li>
+              <li>
+                <strong>Cancel after slot confirmation:</strong> a confirmed slot cannot be cancelled
+                for a refund because your seat is removed from the sellable pool. You may instead
+                request a one-time <strong>slot shift</strong> to another lobby of equal value, subject
+                to availability and organiser approval, if requested at least <strong>30 minutes
+                before</strong> the IDP time.
+              </li>
+              <li>
+                <strong>Cancellation by {ORG_NAME}:</strong> if we cancel, reschedule, or merge a
+                lobby, you automatically qualify for the refunds or slot shift listed in the tables
+                below.
+              </li>
+              <li>
+                <strong>How to cancel:</strong> raise a request from{" "}
+                <Link href="/contact-us" className="text-blue-600 font-bold underline">
+                  Contact Us
+                </Link>{" "}
+                with your registered WhatsApp number, Team Name, and 12-digit UTR.
+              </li>
+            </ul>
+          </section>
+
           {/* Eligible Table */}
           <section className="space-y-3">
             <h2 className="text-lg sm:text-xl font-black text-slate-900">

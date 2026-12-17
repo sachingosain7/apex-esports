@@ -1634,7 +1634,7 @@ export default function Home() {
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
                   >
                     <span className="text-base">↩️</span>
-                    <span>Refund Policy</span>
+                    <span>Refund &amp; Cancellation Policy</span>
                   </Link>
                   <Link
                     href="/contact-us"

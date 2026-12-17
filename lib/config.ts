@@ -26,8 +26,32 @@ export const ANDROID_APP_PAGE = `${SITE_URL}/download-app`;
 export const ANDROID_APK_BUILD_URL =
   "https://github.com/sachingosain7/apex-esports/releases/latest/download/Uprising-Esports.apk";
 
-/** Official support email */
-export const SUPPORT_EMAIL = "support@uprisingesport.in";
+/** Official support email (must match the email registered with the payment gateway) */
+export const SUPPORT_EMAIL = "uprisingesports1@gmail.com";
+
+// ============================================================
+// Legal & Business Information (payment-gateway / KYC compliance)
+// Shown on the footer, Contact Us, Terms and Refund pages so the
+// gateway's website-verification checks pass.
+// ============================================================
+
+/** Registered legal / trade name (exactly as on the payment-gateway KYC & bank account) */
+export const LEGAL_BUSINESS_NAME = "Uprising Esports";
+
+/** Legal owner / proprietor behind the brand */
+export const PROPRIETOR_NAME = "Sachin Gosain";
+
+/** Business constitution */
+export const BUSINESS_ENTITY_TYPE = "Sole Proprietorship";
+
+/** Registered business address (city, state, PIN) */
+export const BUSINESS_ADDRESS = "Ghaziabad, Uttar Pradesh – 201014, India";
+
+/** Customer-care phone number (display format) */
+export const SUPPORT_PHONE = "+91 97170 57552";
+
+/** GSTIN — leave empty if not GST-registered */
+export const GSTIN = "";
 
 /**
  * WhatsApp support number (with country code, no spaces or dashes).
