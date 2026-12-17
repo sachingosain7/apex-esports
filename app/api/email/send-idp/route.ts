@@ -3,9 +3,13 @@ import { sendIdpEmail, IdpNotificationPayload, IdpMatchInfo } from "@/lib/emailS
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SITE_DOMAIN } from "@/lib/config";
 import { parse3MatchIDP } from "@/lib/matchIdp";
+import { enforceRateLimit } from "@/lib/rateLimit";
 
 export async function POST(req: NextRequest) {
   try {
+    const limited = await enforceRateLimit(req, { name: "email-idp", limit: 6, windowMs: 60_000 });
+    if (limited) return limited;
+
     const body = await req.json();
     const {
       eventId,

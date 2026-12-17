@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveGeminiKey, executeGeminiGenerateContent } from "@/lib/gemini";
+import { enforceRateLimit } from "@/lib/rateLimit";
 
 interface TeamResult {
   rank: number;
@@ -10,6 +11,9 @@ interface TeamResult {
 
 export async function POST(req: NextRequest) {
   try {
+    const limited = await enforceRateLimit(req, { name: "ai-parse-screenshot", limit: 15, windowMs: 60_000 });
+    if (limited) return limited;
+
     const body = await req.json();
     const { imageBase64, matchNumber, registeredSquads } = body;
 
