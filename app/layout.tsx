@@ -4,6 +4,7 @@ import { ORG_NAME, ORG_TAGLINE, SITE_URL } from "@/lib/config";
 import { AISupportBot } from "@/components/AISupportBot";
 import { GlobalVoiceProvider } from "@/components/GlobalVoiceProvider";
 import { NativeAppShell } from "@/components/NativeAppShell";
+import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
 
 export const viewport: Viewport = {
   themeColor: "#0A1128",
@@ -85,6 +86,7 @@ export default function RootLayout({
         <GlobalVoiceProvider>
           <NativeAppShell>{children}</NativeAppShell>
           <AISupportBot />
+          <NetworkStatusBanner />
         </GlobalVoiceProvider>
       </body>
     </html>
