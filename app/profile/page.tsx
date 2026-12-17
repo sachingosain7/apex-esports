@@ -305,7 +305,7 @@ export default function ProfilePage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [regs, setRegs] = useState<MyRegistration[] | null>(null);
-  const [err] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<TabFilter>("all");
   const [dateFilterMode, setDateFilterMode] = useState<"date" | "all">("date");
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getTodayIstMonthKey());
@@ -345,6 +345,8 @@ export default function ProfilePage() {
 
   const loadRegistrations = useCallback(async () => {
     let regData: any[] = [];
+    let loadFailed = false;
+    setErr(null);
     try {
       const { data, error } = await supabase
         .from("registrations")
@@ -382,11 +384,17 @@ export default function ProfilePage() {
         regData = data;
       } else {
         // Fallback: direct simple query without relational joins
-        const { data: simpleData } = await supabase
+        loadFailed = Boolean(error);
+        const { data: simpleData, error: simpleErr } = await supabase
           .from("registrations")
           .select("id, team_name, whatsapp, amount_paise, status, slot_number, created_at, event_id, order_id")
           .order("created_at", { ascending: false });
-        if (simpleData) regData = simpleData;
+        if (simpleData) {
+          regData = simpleData;
+          loadFailed = false;
+        } else if (simpleErr) {
+          loadFailed = true;
+        }
       }
 
       // Guest lookup fallback by stored phone number
@@ -414,6 +422,11 @@ export default function ProfilePage() {
       }
     } catch {
       // Non-blocking: continue to local hydration
+      loadFailed = true;
+    }
+
+    if (loadFailed && regData.length === 0) {
+      setErr("We couldn't load your bookings. Check your connection and tap Retry.");
     }
 
     const orderIds = (regData ?? [])
@@ -919,8 +932,18 @@ export default function ProfilePage() {
         />
 
         {err && (
-          <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-600 font-bold">
-            {err}
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-600 font-bold flex items-center justify-between gap-3">
+            <span>⚠️ {err}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setRegs(null);
+                loadRegistrations();
+              }}
+              className="shrink-0 rounded-lg bg-red-600 hover:bg-red-500 px-3 py-1.5 font-black text-white cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
         )}
 

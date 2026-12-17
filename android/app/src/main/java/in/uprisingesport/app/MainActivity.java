@@ -10,6 +10,7 @@ import android.util.Rational;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
@@ -17,6 +18,7 @@ public class MainActivity extends BridgeActivity {
 
     private volatile boolean voiceCallActive = false;
     private volatile String activeVoiceLabel = "Uprising Lobby Voice";
+    private OnBackPressedCallback backCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -27,6 +29,7 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().addJavascriptInterface(new UprisingNativeBridge(), "UprisingNative");
         }
         handleIncomingAuthIntent(getIntent());
+        registerBackHandler();
     }
 
     @Override
@@ -66,8 +69,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Routes the Android hardware / gesture back button through the in-app router
-     * instead of immediately closing the app.
+     * Routes the Android hardware / 3-button back AND the swipe (predictive) back gesture through
+     * the in-app router instead of immediately closing the app.
+     *
+     * This registers an {@link OnBackPressedCallback} on the OnBackPressedDispatcher rather than
+     * overriding the legacy onBackPressed() method: this app targets a recent SDK where predictive
+     * back is enabled by default, so the platform delivers back via OnBackInvokedCallback and never
+     * calls onBackPressed(). The dispatcher is the single hook that both the legacy and the
+     * predictive/gesture paths funnel into.
      *
      * Order of handling:
      *   1. The web app gets first refusal (closes an open menu drawer / shows the
@@ -75,42 +84,52 @@ public class MainActivity extends BridgeActivity {
      *   2. If the web app still has its own in-app history, walk back through it.
      *   3. Only exit the app when there is nowhere left to go.
      */
-    @Override
-    public void onBackPressed() {
-        WebView webView = (getBridge() != null) ? getBridge().getWebView() : null;
-        if (webView == null) {
-            performExitBack();
-            return;
-        }
-
-        final boolean canGoBack = webView.canGoBack();
-        try {
-            webView.evaluateJavascript(
-                "(function(){try{return (window.__uprisingBackGuard?window.__uprisingBackGuard(" + canGoBack + "):\"pass\");}catch(e){return \"pass\";}})();",
-                value -> {
-                    String result = value == null ? "pass" : value.replace("\"", "").trim();
-                    if ("handled".equalsIgnoreCase(result)) {
-                        // The web app consumed the back press.
-                        return;
-                    }
-                    if ("exit".equalsIgnoreCase(result) || !canGoBack) {
-                        performExitBack();
-                        return;
-                    }
-                    webView.goBack();
+    private void registerBackHandler() {
+        backCallback = new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = (getBridge() != null) ? getBridge().getWebView() : null;
+                if (webView == null) {
+                    performExitBack();
+                    return;
                 }
-            );
-        } catch (Exception e) {
-            if (canGoBack) {
-                webView.goBack();
-            } else {
-                performExitBack();
+
+                final boolean canGoBack = webView.canGoBack();
+                try {
+                    webView.evaluateJavascript(
+                        "(function(){try{return (window.__uprisingBackGuard?window.__uprisingBackGuard(" + canGoBack + "):\"pass\");}catch(e){return \"pass\";}})();",
+                        value -> {
+                            String result = value == null ? "pass" : value.replace("\"", "").trim();
+                            if ("handled".equalsIgnoreCase(result)) {
+                                // The web app consumed the back press.
+                                return;
+                            }
+                            if ("exit".equalsIgnoreCase(result) || !canGoBack) {
+                                performExitBack();
+                                return;
+                            }
+                            webView.goBack();
+                        }
+                    );
+                } catch (Exception e) {
+                    if (canGoBack) {
+                        webView.goBack();
+                    } else {
+                        performExitBack();
+                    }
+                }
             }
-        }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
     }
 
     private void performExitBack() {
-        super.onBackPressed();
+        // Disable our callback so the dispatcher falls through to the system default (exit the app)
+        // instead of re-invoking ourselves in a loop.
+        if (backCallback != null) {
+            backCallback.setEnabled(false);
+        }
+        getOnBackPressedDispatcher().onBackPressed();
     }
 
     @Override

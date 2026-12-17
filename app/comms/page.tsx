@@ -36,6 +36,7 @@ function CommsHubContent() {
 
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   // Admin state
   const [adminLobbies, setAdminLobbies] = useState<AdminLobbyEntry[]>([]);
@@ -45,8 +46,9 @@ function CommsHubContent() {
   // Player state (strictly verified slot holders only)
   const [playerLobbies, setPlayerLobbies] = useState<PlayerLobbyEntry[]>([]);
 
-  const loadRoleAndLobbies = useCallback(async () => {
-    setLoading(true);
+  const loadRoleAndLobbies = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
+    setErr(null);
     try {
       const { data: authData } = await supabase.auth.getUser();
       const user = authData.user;
@@ -221,6 +223,7 @@ function CommsHubContent() {
         return entries[0]?.eventId || "";
       });
     } catch {
+      setErr("Couldn't load Match Discord. Check your connection and tap Retry.");
     } finally {
       setLoading(false);
     }
@@ -228,6 +231,26 @@ function CommsHubContent() {
 
   useEffect(() => {
     loadRoleAndLobbies();
+  }, [loadRoleAndLobbies]);
+
+  // Silently keep the lobby list fresh when returning to the app or switching tabs
+  useEffect(() => {
+    let lastRefresh = 0;
+    const refresh = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastRefresh < 15000) return;
+      lastRefresh = now;
+      loadRoleAndLobbies({ silent: true });
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [loadRoleAndLobbies]);
 
   // Load verified squads for Admin when selectedEventId changes
@@ -317,12 +340,24 @@ function CommsHubContent() {
 
       {/* ── Main Content ── */}
       <main className="flex-1 p-2 sm:p-4 max-w-7xl w-full mx-auto flex flex-col">
+        {err && !loading && (
+          <div className="mb-3 rounded-2xl border border-rose-500/40 bg-rose-500/15 p-3 text-xs font-bold text-rose-200 flex items-center justify-between gap-3">
+            <span>⚠️ {err}</span>
+            <button
+              type="button"
+              onClick={() => loadRoleAndLobbies()}
+              className="shrink-0 rounded-lg bg-rose-500/30 hover:bg-rose-500/50 px-3 py-1.5 font-black text-white cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {loading ? (
           <div className="flex-1 flex flex-col items-center justify-center py-20 gap-3">
             <div className="w-10 h-10 border-2 border-slate-600 border-t-[#5865F2] rounded-full animate-spin" />
             <p className="text-xs font-bold text-slate-400">Connecting to Match Discord Server…</p>
           </div>
-        ) : isAdmin && activeAdminEvent ? (
+        ) : err ? null : isAdmin && activeAdminEvent ? (
           <LobbyCommsHub
             key={activeAdminEvent.id}
             eventId={activeAdminEvent.id}
