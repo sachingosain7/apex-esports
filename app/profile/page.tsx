@@ -320,6 +320,12 @@ export default function ProfilePage() {
   const [profileFeedback, setProfileFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [copiedIdTag, setCopiedIdTag] = useState<"id" | "username" | null>(null);
 
+  // Account deletion (Play Store requirement)
+  const [showDelete, setShowDelete] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const playerCode = useMemo(
     () => formatPlayerId({ userId: authUserId, whatsapp: profile.whatsapp, email: userEmail }),
     [authUserId, profile.whatsapp, userEmail]
@@ -564,6 +570,40 @@ export default function ProfilePage() {
       });
     }
     setEditingProfile(false);
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
+    setDeletingAccount(true);
+    setDeleteError(null);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setDeleteError("Session expired. Please sign in again and retry.");
+        setDeletingAccount(false);
+        return;
+      }
+      const res = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        setDeleteError(json?.message || "Could not delete account. Please try again or contact support.");
+        setDeletingAccount(false);
+        return;
+      }
+      await supabase.auth.signOut();
+      try {
+        localStorage.removeItem("apex_reg_whatsapp");
+        localStorage.removeItem("apex_whatsapp");
+      } catch {}
+      window.location.href = "/";
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : "Network error. Please try again.");
+      setDeletingAccount(false);
+    }
   };
 
   const tabMatchedRegs = useMemo(() => {
@@ -1173,6 +1213,85 @@ export default function ProfilePage() {
               />
             ))}
           </div>
+        )}
+
+        {/* ── Account Deletion (Play Store data-deletion path) ── */}
+        {userEmail && (
+          <section className="mt-2 rounded-2xl border border-rose-300/60 bg-rose-50/60 p-4 sm:p-5 space-y-3">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h3 className="text-sm font-black text-rose-900">Danger Zone</h3>
+                <p className="text-[11px] text-rose-700/90 mt-0.5">
+                  Permanently delete your account, profile and wallet data. This cannot be undone.
+                </p>
+              </div>
+              {!showDelete && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDelete(true);
+                    setDeleteConfirmText("");
+                    setDeleteError(null);
+                  }}
+                  className="shrink-0 rounded-xl border border-rose-400 bg-white text-rose-700 hover:bg-rose-100 font-black px-3.5 py-2 text-xs cursor-pointer"
+                >
+                  Delete My Account
+                </button>
+              )}
+            </div>
+
+            {showDelete && (
+              <div className="rounded-xl border border-rose-300 bg-white p-3.5 space-y-3">
+                <ul className="text-[11px] text-rose-800 space-y-1 list-disc pl-4">
+                  <li>Your login, profile and wallet balance will be removed.</li>
+                  <li>Payment / order records are kept for accounting &amp; fraud prevention (unlinked from you).</li>
+                  <li>This action is permanent and cannot be reversed.</li>
+                </ul>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-black text-rose-900">
+                    Type <span className="font-mono">DELETE</span> to confirm
+                  </label>
+                  <input
+                    type="text"
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder="DELETE"
+                    autoComplete="off"
+                    className="w-full rounded-xl border border-rose-300 bg-white px-3 py-2.5 text-sm font-mono text-rose-900 outline-none focus:border-rose-500"
+                  />
+                </div>
+
+                {deleteError && (
+                  <p className="rounded-lg border border-rose-300 bg-rose-100 px-3 py-2 text-[11px] font-bold text-rose-800">
+                    ⚠️ {deleteError}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== "DELETE"}
+                    onClick={handleDeleteAccount}
+                    className="rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black px-4 py-2 text-xs cursor-pointer"
+                  >
+                    {deletingAccount ? "Deleting…" : "Permanently Delete Account"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingAccount}
+                    onClick={() => {
+                      setShowDelete(false);
+                      setDeleteConfirmText("");
+                      setDeleteError(null);
+                    }}
+                    className="rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-bold px-4 py-2 text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
         )}
       </main>
     </div>

@@ -109,6 +109,16 @@ export default function PrivacyPolicyPage() {
                 </a>
                 .
               </p>
+              <p>
+                <strong>Delete your account:</strong> signed-in players can permanently delete
+                their account, profile and wallet data at any time from{" "}
+                <Link href="/profile" className="text-blue-600 font-bold underline">
+                  My Profile &rarr; Danger Zone &rarr; Delete My Account
+                </Link>
+                . A deletion can also be requested by email using the address above. Payment and
+                order records are retained for accounting, tax and fraud-prevention purposes as
+                required by law, and are unlinked from your deleted account.
+              </p>
             </section>
           </div>
         </div>
