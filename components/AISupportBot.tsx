@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { useDeviceProfile } from "@/lib/deviceCompat";
+import { registerBackHandler } from "@/lib/nativeBack";
 
 interface ChatMessage {
   id: string;
@@ -41,6 +42,22 @@ export function AISupportBot() {
   const dragStartRef = useRef<{ pointerX: number; pointerY: number; posX: number; posY: number } | null>(null);
   const hasDraggedRef = useRef(false);
   const btnRef = useRef<HTMLButtonElement | null>(null);
+
+  // Let the Android hardware back button close the chat panel instead of
+  // navigating away or closing the app.
+  const isOpenRef = useRef(isOpen);
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+  useEffect(
+    () =>
+      registerBackHandler(() => {
+        if (!isOpenRef.current) return false;
+        setIsOpen(false);
+        return true;
+      }),
+    []
+  );
 
   // Load saved position & chat history on mount
   useEffect(() => {

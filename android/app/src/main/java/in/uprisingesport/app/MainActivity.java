@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
@@ -62,6 +63,54 @@ public class MainActivity extends BridgeActivity {
             final String loadTarget = targetUrl;
             getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(loadTarget));
         }
+    }
+
+    /**
+     * Routes the Android hardware / gesture back button through the in-app router
+     * instead of immediately closing the app.
+     *
+     * Order of handling:
+     *   1. The web app gets first refusal (closes an open menu drawer / shows the
+     *      "press back again to exit" hint) via window.__uprisingBackGuard().
+     *   2. If the web app still has its own in-app history, walk back through it.
+     *   3. Only exit the app when there is nowhere left to go.
+     */
+    @Override
+    public void onBackPressed() {
+        WebView webView = (getBridge() != null) ? getBridge().getWebView() : null;
+        if (webView == null) {
+            performExitBack();
+            return;
+        }
+
+        final boolean canGoBack = webView.canGoBack();
+        try {
+            webView.evaluateJavascript(
+                "(function(){try{return (window.__uprisingBackGuard?window.__uprisingBackGuard(" + canGoBack + "):\"pass\");}catch(e){return \"pass\";}})();",
+                value -> {
+                    String result = value == null ? "pass" : value.replace("\"", "").trim();
+                    if ("handled".equalsIgnoreCase(result)) {
+                        // The web app consumed the back press.
+                        return;
+                    }
+                    if ("exit".equalsIgnoreCase(result) || !canGoBack) {
+                        performExitBack();
+                        return;
+                    }
+                    webView.goBack();
+                }
+            );
+        } catch (Exception e) {
+            if (canGoBack) {
+                webView.goBack();
+            } else {
+                performExitBack();
+            }
+        }
+    }
+
+    private void performExitBack() {
+        super.onBackPressed();
     }
 
     @Override

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -14,6 +14,20 @@ import {
 } from "@/lib/playerProfile";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { useGlobalVoice } from "@/components/GlobalVoiceProvider";
+import { runBackHandlers } from "@/lib/nativeBack";
+
+declare global {
+  interface Window {
+    /**
+     * Native Android hardware back-button hook. Called by MainActivity with the
+     * WebView's back capability and must return:
+     *   "handled" — the web app consumed the press (e.g. closed an overlay)
+     *   "exit"    — the app should close
+     *   "pass"    — let native walk back through in-app history / exit normally
+     */
+    __uprisingBackGuard?: (canGoBack: boolean) => "handled" | "exit" | "pass";
+  }
+}
 
 const SUB_FLOW_PREFIXES = ["/register", "/admin", "/login"];
 
@@ -41,9 +55,17 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
   const { isAnyCallActive } = useGlobalVoice();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [showExitHint, setShowExitHint] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [profile, setProfile] = useState<PlayerProfileData>(DEFAULT_PLAYER_PROFILE);
+
+  // Live values consumed by the native hardware back-button guard (kept in refs so
+  // the global handler never has to be re-registered on every render).
+  const drawerOpenRef = useRef(drawerOpen);
+  const pathnameRef = useRef(pathname);
+  const lastBackAtRef = useRef(0);
+  const exitHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const syncUserAndProfile = useCallback(async () => {
     setProfile(loadLocalPlayerProfile());
@@ -74,6 +96,52 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setDrawerOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    drawerOpenRef.current = drawerOpen;
+  }, [drawerOpen]);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
+  // Expose the Android hardware back-button guard to the native shell (MainActivity).
+  useEffect(() => {
+    window.__uprisingBackGuard = (canGoBack: boolean) => {
+      // 1) Any registered in-app overlay (AI support panel, sheet, modal) closes first.
+      if (runBackHandlers()) return "handled";
+
+      // 2) The app menu drawer is another overlay and consumes the press next.
+      if (drawerOpenRef.current) {
+        setDrawerOpen(false);
+        return "handled";
+      }
+
+      // 3) In-app history exists — let native walk back through it.
+      if (canGoBack) return "pass";
+
+      // 4) Root tab with nowhere left to go: require a second press before exiting
+      //    so users don't lose the app from a single accidental tap.
+      if (!getRouteMeta(pathnameRef.current).isRootTab) return "pass";
+
+      const now = Date.now();
+      if (now - lastBackAtRef.current < 2000) return "exit";
+
+      lastBackAtRef.current = now;
+      setShowExitHint(true);
+      if (exitHintTimerRef.current) clearTimeout(exitHintTimerRef.current);
+      exitHintTimerRef.current = setTimeout(() => {
+        exitHintTimerRef.current = null;
+        setShowExitHint(false);
+      }, 2000);
+      return "handled";
+    };
+
+    return () => {
+      delete window.__uprisingBackGuard;
+      if (exitHintTimerRef.current) clearTimeout(exitHintTimerRef.current);
+    };
+  }, []);
 
   if (!device.isNativeApp || pathname.startsWith("/admin")) {
     return <>{children}</>;
@@ -407,6 +475,16 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
 
           {/* Tap backdrop to close */}
           <div className="flex-1" onClick={() => setDrawerOpen(false)} />
+        </div>
+      )}
+
+      {/* ── "Press back again to exit" hint (root tabs only) ── */}
+      {showExitHint && (
+        <div
+          role="status"
+          className="fixed left-1/2 -translate-x-1/2 bottom-24 z-[60] rounded-full border border-white/15 bg-black/85 px-4 py-2 text-xs font-bold text-slate-100 shadow-lg backdrop-blur-xl"
+        >
+          Press back again to exit
         </div>
       )}
     </div>
