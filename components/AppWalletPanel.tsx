@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CASHFREE_LIVE_ENABLED, SUPPORT_WHATSAPP, UPI_ID, UPI_PAYEE_NAME } from "@/lib/config";
+import { CASHFREE_LIVE_ENABLED, SUPPORT_WHATSAPP, UPI_PAYEE_NAME } from "@/lib/config";
+import { usePaymentSettings } from "@/lib/appSettings";
 
 type WalletTx = {
   id: string;
@@ -110,6 +111,9 @@ export function AppWalletPanel({
   const [upiOrPaytm, setUpiOrPaytm] = useState(whatsapp || "");
   const [qrImageData, setQrImageData] = useState<string | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
+
+  // Admin-managed payment QR + UPI ID (falls back to built-in defaults)
+  const { qrUrl, upiId } = usePaymentSettings();
 
   useEffect(() => {
     if (whatsapp && !upiOrPaytm) {
@@ -564,7 +568,7 @@ export function AppWalletPanel({
             <form onSubmit={handleSubmitManualRecharge} className="space-y-3">
               <div className="flex flex-col sm:flex-row gap-3 items-center">
                 <img
-                  src="/payment-qr.png"
+                  src={qrUrl}
                   alt="Uprising Esports UPI QR"
                   className="h-28 w-28 rounded-xl border border-slate-300 bg-white p-1 object-contain shrink-0"
                 />
@@ -581,11 +585,11 @@ export function AppWalletPanel({
                         isDark ? "border-white/15 bg-[#0E1730] text-white" : "border-slate-300 bg-slate-50 text-slate-900"
                       }`}
                     />
-                    <span className="font-mono text-xs opacity-80 truncate">UPI: {UPI_ID}</span>
+                    <span className="font-mono text-xs opacity-80 truncate">UPI: {upiId}</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <a
-                      href={`upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(UPI_PAYEE_NAME)}&am=${Math.max(10, Math.round(Number(rechargeAmount) || 50))}&cu=INR&tn=${encodeURIComponent("Wallet TopUp")}`}
+                      href={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(UPI_PAYEE_NAME)}&am=${Math.max(10, Math.round(Number(rechargeAmount) || 50))}&cu=INR&tn=${encodeURIComponent("Wallet TopUp")}`}
                       className="rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs px-4 py-2"
                     >
                       📲 Open UPI App (₹{Math.max(10, Math.round(Number(rechargeAmount) || 50))}) →

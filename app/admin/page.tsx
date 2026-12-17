@@ -15,6 +15,7 @@ import {
 import { PointsTableTab } from "@/components/PointsTableTab";
 import { AdminCommsTab } from "@/components/AdminCommsTab";
 import { AdminUsersWalletTab } from "@/components/AdminUsersWalletTab";
+import { AdminPaymentQrPanel } from "@/components/AdminPaymentQrPanel";
 import { VoiceCallRequest, playAlertTone } from "@/lib/lobbyComms";
 import {
   getNext3AmIstMs,
@@ -35,7 +36,7 @@ import { resolveGeminiKey, ACTIVE_GEMINI_API_KEY } from "@/lib/gemini";
 // ─────────────────────────────────────────────────────────────────────────────
 
 type UserRole = "owner" | "admin" | "moderator" | "finance";
-type AdminTab = "generator" | "lobbies" | "slots" | "payments" | "users_wallet" | "points" | "comms" | "roles";
+type AdminTab = "generator" | "lobbies" | "slots" | "payments" | "users_wallet" | "points" | "comms" | "roles" | "settings";
 
 type EventAdmin = {
   id: string;
@@ -122,6 +123,7 @@ const TABS: { id: AdminTab; label: string; icon: string; roles: UserRole[] }[] =
   { id: "points", label: "Points Table & Results", icon: "📊", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "comms", label: "Match Chat & Voice", icon: "🎙️", roles: ["owner", "admin", "moderator"] },
   { id: "roles", label: "Role & Ownership", icon: "👑", roles: ["owner"] },
+  { id: "settings", label: "Payment QR & Settings", icon: "🏦", roles: ["owner", "admin"] },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -8425,6 +8427,7 @@ export default function AdminPage() {
           />
         );
       case "roles": return <RoleManagerTab showToast={showToast} />;
+      case "settings": return <AdminPaymentQrPanel showToast={showToast} />;
     }
   };
 

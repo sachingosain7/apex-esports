@@ -3,7 +3,6 @@
 import { supabase } from "@/lib/supabase";
 import {
   ORG_NAME,
-  UPI_ID,
   UPI_PAYEE_NAME,
   SUPPORT_WHATSAPP,
   SLOT_HOLD_SECONDS,
@@ -17,6 +16,7 @@ import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { useDeviceProfile } from "@/lib/deviceCompat";
 import { loadLocalPlayerProfile } from "@/lib/playerProfile";
+import { usePaymentSettings } from "@/lib/appSettings";
 
 // ─────────────────────────────────────────────
 // Types
@@ -102,9 +102,9 @@ function isEventBookable(ev: EvSummary): boolean {
   );
 }
 
-function buildUpiUri(total_paise: number): string {
+function buildUpiUri(total_paise: number, upiId: string): string {
   return (
-    `upi://pay?pa=${encodeURIComponent(UPI_ID)}` +
+    `upi://pay?pa=${encodeURIComponent(upiId)}` +
     `&pn=${encodeURIComponent(UPI_PAYEE_NAME)}` +
     `&am=${(total_paise / 100).toFixed(2)}` +
     `&cu=INR` +
@@ -725,6 +725,9 @@ function PhaseBPaying({
   const [walletBusy, setWalletBusy] = useState(false);
   const [walletMsg, setWalletMsg] = useState<string | null>(null);
 
+  // Admin-managed payment QR + UPI ID (falls back to built-in defaults)
+  const { qrUrl, upiId } = usePaymentSettings();
+
   // Restore saved UTR draft across browser reloads
   useEffect(() => {
     try {
@@ -936,15 +939,15 @@ function PhaseBPaying({
       try { localStorage.removeItem("apex_active_booking_session"); } catch {}
     }
   }, [expired, order.order_id]);
-  const upiUri = buildUpiUri(order.total_paise);
+  const upiUri = buildUpiUri(order.total_paise, upiId);
   const utrValid = /^\d{12}$/.test(utr);
 
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(UPI_ID).then(() => {
+    navigator.clipboard.writeText(upiId).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
-  }, []);
+  }, [upiId]);
 
   const handleAutoDetectUtr = async (imgOverride?: string) => {
     const targetImg = imgOverride || screenshotData;
@@ -1425,7 +1428,7 @@ function PhaseBPaying({
         {/* Square Clean QR Matrix */}
         <div className="rounded-2xl bg-white p-3 border-2 border-slate-900/10 shadow-inner inline-flex items-center justify-center">
           <img
-            src="/payment-qr.png"
+            src={qrUrl}
             alt="Uprising Esports Payment QR Code"
             className="w-52 h-52 sm:w-60 sm:h-60 object-contain rounded-xl"
           />
@@ -1439,7 +1442,7 @@ function PhaseBPaying({
 
         {/* UPI ID Row */}
         <div className="w-full flex items-center justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
-          <p className="font-mono text-xs text-slate-700 truncate">{UPI_ID}</p>
+          <p className="font-mono text-xs text-slate-700 truncate">{upiId}</p>
           <button
             type="button"
             onClick={handleCopy}
