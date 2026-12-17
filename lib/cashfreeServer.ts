@@ -81,6 +81,17 @@ export async function getWalletSnapshot(walletKey: string) {
     .order("created_at", { ascending: false })
     .limit(20);
 
+  let rechargeRequests: unknown[] = [];
+  try {
+    const { data: recharges } = await sb
+      .from("wallet_recharge_requests")
+      .select("*")
+      .eq("wallet_key", walletKey)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    rechargeRequests = recharges || [];
+  } catch {}
+
   return {
     walletKey,
     balancePaise: wallet?.balance_paise ?? 0,
@@ -88,6 +99,7 @@ export async function getWalletSnapshot(walletKey: string) {
     totalWithdrawnPaise: wallet?.total_withdrawn_paise ?? 0,
     transactions: transactions || [],
     withdrawals: withdrawals || [],
+    rechargeRequests,
   };
 }
 
@@ -103,7 +115,8 @@ export async function mutateUserWallet(params: {
     | "refund_credit"
     | "withdrawal_debit"
     | "prize_credit"
-    | "admin_credit";
+    | "admin_credit"
+    | "admin_debit";
   reference?: string;
   note?: string;
 }) {
@@ -150,7 +163,8 @@ export async function mutateUserWallet(params: {
     whatsapp: cleanPhone,
     balance_paise: nextBalance,
     total_recharged_paise:
-      (existingWallet?.total_recharged_paise ?? 0) + (kind === "recharge" && deltaPaise > 0 ? deltaPaise : 0),
+      (existingWallet?.total_recharged_paise ?? 0) +
+      ((kind === "recharge" || kind === "admin_credit") && deltaPaise > 0 ? deltaPaise : 0),
     total_withdrawn_paise:
       (existingWallet?.total_withdrawn_paise ?? 0) + (kind === "withdrawal_debit" && deltaPaise < 0 ? Math.abs(deltaPaise) : 0),
     updated_at: new Date().toISOString(),

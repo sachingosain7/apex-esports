@@ -5,6 +5,8 @@ import { supabase } from "@/lib/supabase";
 
 type DirectoryUser = {
   userId: string;
+  playerId?: string;
+  username?: string;
   email: string;
   provider: string;
   displayName: string;
@@ -18,6 +20,22 @@ type DirectoryUser = {
   walletKey: string;
   balancePaise: number;
   isBanned: boolean;
+};
+
+type AdminRechargeReq = {
+  id: string;
+  wallet_key: string;
+  player_id?: string | null;
+  user_id?: string | null;
+  email?: string | null;
+  whatsapp?: string | null;
+  team_name?: string | null;
+  amount_paise: number;
+  utr: string;
+  screenshot_url?: string | null;
+  status: "pending" | "approved" | "rejected";
+  admin_note?: string | null;
+  created_at: string;
 };
 
 type AdminWithdrawal = {
@@ -65,16 +83,18 @@ const fmtINR = (paise: number) =>
   `₹${(Math.round(paise) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
-  const [subTab, setSubTab] = useState<"users" | "grant" | "withdrawals" | "bans">("users");
+  const [subTab, setSubTab] = useState<"users" | "recharges" | "grant" | "withdrawals" | "bans">("users");
   const [loading, setLoading] = useState(true);
   const [authUsersLoaded, setAuthUsersLoaded] = useState(false);
   const [schemaMissing, setSchemaMissing] = useState(false);
 
   const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [withdrawals, setWithdrawals] = useState<AdminWithdrawal[]>([]);
+  const [rechargeRequests, setRechargeRequests] = useState<AdminRechargeReq[]>([]);
   const [bans, setBans] = useState<AdminBan[]>([]);
   const [lobbies, setLobbies] = useState<AdminLobbyOption[]>([]);
   const [search, setSearch] = useState("");
+  const [rechargeBusyId, setRechargeBusyId] = useState<string | null>(null);
 
   // Direct Lobby Grant State
   const [grantEventId, setGrantEventId] = useState("");
@@ -85,8 +105,9 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
   const [grantNote, setGrantNote] = useState("WhatsApp / Direct Host Access");
   const [grantBusy, setGrantBusy] = useState(false);
 
-  // Quick Credit Wallet State
+  // Wallet Manage (+/- Credit/Debit/Seize) State
   const [creditTarget, setCreditTarget] = useState<DirectoryUser | null>(null);
+  const [walletMode, setWalletMode] = useState<"credit" | "debit">("credit");
   const [creditAmount, setCreditAmount] = useState("30");
   const [creditKind, setCreditKind] = useState<"refund_credit" | "prize_credit">("refund_credit");
   const [creditNote, setCreditNote] = useState("Match refund / compensation credit");
@@ -134,6 +155,7 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
       if (data?.success) {
         setUsers(Array.isArray(data.users) ? data.users : []);
         setWithdrawals(Array.isArray(data.withdrawals) ? data.withdrawals : []);
+        setRechargeRequests(Array.isArray(data.rechargeRequests) ? data.rechargeRequests : []);
         setBans(Array.isArray(data.bans) ? data.bans : []);
         setAuthUsersLoaded(Boolean(data.authUsersLoaded));
         setSchemaMissing(Boolean(data.schemaMissing));
@@ -203,35 +225,72 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
     }
   };
 
-  const handleCreditWallet = async (e: React.FormEvent) => {
+  const handleCreditWallet = async (e: React.FormEvent, seizeAll = false) => {
     e.preventDefault();
     if (!creditTarget) return;
     const amt = Number(creditAmount);
-    if (!Number.isFinite(amt) || amt <= 0) {
-      showToast("Enter valid ₹ credit amount", "error");
+    if (!seizeAll && (!Number.isFinite(amt) || amt <= 0)) {
+      showToast("Enter valid ₹ amount", "error");
       return;
     }
     setCreditBusy(true);
     try {
-      const data = await callAdminAction({
-        action: "credit_wallet",
-        userId: creditTarget.userId || undefined,
-        email: creditTarget.email || undefined,
-        whatsapp: creditTarget.whatsapp || undefined,
-        walletKey: creditTarget.walletKey,
-        amountRupees: amt,
-        creditKind,
-        note: creditNote,
-      });
+      const payload =
+        walletMode === "debit" || seizeAll
+          ? {
+              action: "debit_wallet",
+              userId: creditTarget.userId || undefined,
+              email: creditTarget.email || undefined,
+              whatsapp: creditTarget.whatsapp || undefined,
+              walletKey: creditTarget.walletKey,
+              amountRupees: seizeAll ? undefined : amt,
+              seizeAll,
+              note: creditNote || (seizeAll ? "Balance seized on ban" : "Admin manual deduction"),
+            }
+          : {
+              action: "credit_wallet",
+              userId: creditTarget.userId || undefined,
+              email: creditTarget.email || undefined,
+              whatsapp: creditTarget.whatsapp || undefined,
+              walletKey: creditTarget.walletKey,
+              amountRupees: amt,
+              creditKind,
+              note: creditNote,
+            };
+
+      const data = await callAdminAction(payload);
       if (!data?.success) {
-        showToast(data?.message || "Credit failed", "error");
+        showToast(data?.message || "Wallet update failed", "error");
         return;
       }
-      showToast(data.message || "Credited wallet!", "success");
+      showToast(data.message || "Wallet updated!", "success");
       setCreditTarget(null);
       loadAll();
     } finally {
       setCreditBusy(false);
+    }
+  };
+
+  const handleProcessRecharge = async (reqRow: AdminRechargeReq, decision: "approved" | "rejected") => {
+    setRechargeBusyId(reqRow.id);
+    try {
+      const data = await callAdminAction({
+        action: "process_recharge",
+        rechargeId: reqRow.id,
+        decision,
+        adminNote:
+          decision === "approved"
+            ? `Verified & credited UTR ${reqRow.utr}`
+            : `Rejected top-up (UTR ${reqRow.utr} not matched)`,
+      });
+      if (!data?.success) {
+        showToast(data?.message || "Top-up action failed", "error");
+        return;
+      }
+      showToast(data.message, "success");
+      loadAll();
+    } finally {
+      setRechargeBusyId(null);
     }
   };
 
@@ -300,6 +359,8 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
     if (!q) return users;
     return users.filter(
       (u) =>
+        (u.playerId || "").toLowerCase().includes(q) ||
+        (u.username || "").toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         u.whatsapp.includes(q) ||
         u.ign.toLowerCase().includes(q) ||
@@ -309,6 +370,7 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
     );
   }, [users, search]);
 
+  const pendingRecharges = rechargeRequests.filter((r) => r.status === "pending");
   const pendingWithdrawals = withdrawals.filter((w) => w.status === "pending");
   const totalWalletFloatPaise = users.reduce((s, u) => s + (u.balancePaise || 0), 0);
   const activeBansCount = bans.filter((b) => b.is_active).length;
@@ -399,6 +461,10 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {[
           { id: "users" as const, label: `👥 All Players (${users.length})` },
+          {
+            id: "recharges" as const,
+            label: `⚡ Top-Up Approvals (${pendingRecharges.length} Pending)`,
+          },
           { id: "grant" as const, label: "🎟️ Direct Lobby Access Grant" },
           {
             id: "withdrawals" as const,
@@ -429,7 +495,7 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="🔍 Search player by Gmail, WhatsApp, Squad Name, IGN, or BGMI UID…"
+              placeholder="🔍 Search by Player ID (UPR-...), @Username, Gmail, WhatsApp, Squad, or UID…"
               className="w-full sm:max-w-md rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-900 outline-none focus:bg-white focus:border-indigo-600"
             />
             <span className="text-xs font-bold text-slate-500">
@@ -453,9 +519,25 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
                   <tr key={`${u.walletKey}-${idx}`} className={u.isBanned ? "bg-red-50/70" : "hover:bg-slate-50"}>
                     <td className="py-2.5 px-3">
                       <div className="flex items-center gap-1.5 flex-wrap">
+                        {u.playerId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(u.playerId!);
+                              showToast(`Copied ID: ${u.playerId}`, "success");
+                            }}
+                            className="rounded px-1.5 py-0.5 text-[10px] font-mono font-black bg-amber-100 text-amber-900 border border-amber-300 cursor-pointer"
+                            title="Copy Player ID"
+                          >
+                            {u.playerId}
+                          </button>
+                        )}
                         <span className="font-black text-slate-900">
                           {u.displayName || u.ign || u.squadName || "Player"}
                         </span>
+                        {u.username && (
+                          <span className="text-[10px] font-mono text-slate-500">{u.username}</span>
+                        )}
                         <span className="rounded px-1.5 py-0.2 text-[9px] font-bold bg-slate-100 text-slate-600 uppercase">
                           {u.provider}
                         </span>
@@ -497,10 +579,15 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setCreditTarget(u)}
+                          onClick={() => {
+                            setCreditTarget(u);
+                            setWalletMode("credit");
+                            setCreditAmount("30");
+                            setCreditNote("Admin manual wallet credit");
+                          }}
                           className="rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 px-2.5 py-1 text-[11px] font-black cursor-pointer"
                         >
-                          💰 +Credit Wallet
+                          💰 ± Wallet
                         </button>
                         <button
                           type="button"
@@ -527,6 +614,94 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* ── SUB-TAB 1B: PENDING WALLET TOP-UP REQUESTS (MANUAL / FALLBACK APPROVAL) ── */}
+      {subTab === "recharges" && (
+        <div className="space-y-3">
+          {rechargeRequests.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs text-slate-500">
+              No manual/fallback wallet top-up requests yet.
+            </div>
+          ) : (
+            rechargeRequests.map((r) => {
+              const isPending = r.status === "pending";
+              return (
+                <div
+                  key={r.id}
+                  className={`rounded-2xl border bg-white p-4 sm:p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                    isPending ? "border-emerald-300 bg-emerald-50/20" : "border-slate-200"
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-lg font-black font-mono text-emerald-700">
+                        +{fmtINR(r.amount_paise)}
+                      </span>
+                      {r.player_id && (
+                        <span className="rounded bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-mono font-black text-amber-900">
+                          {r.player_id}
+                        </span>
+                      )}
+                      <span className="rounded bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-xs font-mono font-bold text-slate-900">
+                        UTR: {r.utr}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${
+                          r.status === "approved"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : r.status === "rejected"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-amber-200 text-amber-950"
+                        }`}
+                      >
+                        {r.status === "approved" ? "CREDITED ✓" : r.status === "rejected" ? "REJECTED" : "PENDING VERIFY"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 font-semibold">
+                      {r.team_name ? `Squad: ${r.team_name} · ` : ""}
+                      {r.whatsapp ? `WhatsApp: +91 ${r.whatsapp} · ` : ""}
+                      {r.email ? `Email: ${r.email} · ` : ""}
+                      {new Date(r.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {r.screenshot_url && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewQr(r.screenshot_url!)}
+                        className="rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-black text-slate-800 cursor-pointer"
+                      >
+                        📷 View Screenshot
+                      </button>
+                    )}
+                    {isPending && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={rechargeBusyId === r.id}
+                          onClick={() => handleProcessRecharge(r, "approved")}
+                          className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 text-xs font-black cursor-pointer disabled:opacity-50"
+                        >
+                          ✓ Approve &amp; Credit {fmtINR(r.amount_paise)}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={rechargeBusyId === r.id}
+                          onClick={() => handleProcessRecharge(r, "rejected")}
+                          className="rounded-xl bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 px-3 py-2 text-xs font-black cursor-pointer disabled:opacity-50"
+                        >
+                          ✕ Reject
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       )}
 
@@ -822,19 +997,24 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
         </div>
       )}
 
-      {/* Modal: Credit User Wallet */}
+      {/* Modal: Manage User Wallet (+ Add / - Deduct / Seize Balance) */}
       {creditTarget && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form
-            onSubmit={handleCreditWallet}
+            onSubmit={(e) => handleCreditWallet(e, false)}
             className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-[10px] font-black uppercase text-emerald-700">Issue App Wallet Credit</span>
+                <span className="text-[10px] font-black uppercase text-indigo-700">
+                  Manage App Wallet · {creditTarget.playerId || creditTarget.walletKey}
+                </span>
                 <h4 className="text-base font-black text-slate-900">
                   {creditTarget.displayName || creditTarget.squadName || creditTarget.email || creditTarget.whatsapp}
                 </h4>
+                <p className="text-xs font-bold text-slate-500">
+                  Current Balance: <span className="font-mono text-emerald-700">{fmtINR(creditTarget.balancePaise)}</span>
+                </p>
               </div>
               <button
                 type="button"
@@ -842,6 +1022,34 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
                 className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-black cursor-pointer"
               >
                 ✕
+              </button>
+            </div>
+
+            {/* Mode Switch: Add vs Deduct */}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setWalletMode("credit");
+                  setCreditNote("Admin manual wallet credit");
+                }}
+                className={`py-2 rounded-lg text-xs font-black cursor-pointer transition-all ${
+                  walletMode === "credit" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600"
+                }`}
+              >
+                ➕ Add Money (Credit)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWalletMode("debit");
+                  setCreditNote("Deducted due to rule violation / ban");
+                }}
+                className={`py-2 rounded-lg text-xs font-black cursor-pointer transition-all ${
+                  walletMode === "debit" ? "bg-red-600 text-white shadow-xs" : "text-slate-600"
+                }`}
+              >
+                ➖ Deduct / Seize (Debit)
               </button>
             </div>
 
@@ -853,20 +1061,35 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
                   min={1}
                   value={creditAmount}
                   onChange={(e) => setCreditAmount(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black text-sm text-emerald-700 outline-none"
+                  className={`w-full rounded-xl border border-slate-300 px-3 py-2 font-mono font-black text-sm outline-none ${
+                    walletMode === "credit" ? "text-emerald-700" : "text-red-700"
+                  }`}
                 />
               </div>
-              <div>
-                <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Credit Type</label>
-                <select
-                  value={creditKind}
-                  onChange={(e) => setCreditKind(e.target.value as "refund_credit" | "prize_credit")}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-900"
-                >
-                  <option value="refund_credit">Refund / Compensation</option>
-                  <option value="prize_credit">Prize Pool Winnings</option>
-                </select>
-              </div>
+              {walletMode === "credit" ? (
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Credit Type</label>
+                  <select
+                    value={creditKind}
+                    onChange={(e) => setCreditKind(e.target.value as "refund_credit" | "prize_credit")}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-900"
+                  >
+                    <option value="refund_credit">Refund / Top-Up</option>
+                    <option value="prize_credit">Prize Pool Winnings</option>
+                  </select>
+                </div>
+              ) : (
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    disabled={creditBusy || creditTarget.balancePaise <= 0}
+                    onClick={(e) => handleCreditWallet(e, true)}
+                    className="w-full rounded-xl bg-red-50 border border-red-300 hover:bg-red-100 text-red-700 px-3 py-2 text-[11px] font-black cursor-pointer disabled:opacity-40"
+                  >
+                    🚫 Seize Full Balance ({fmtINR(creditTarget.balancePaise)})
+                  </button>
+                </div>
+              )}
             </div>
 
             <div>
@@ -890,9 +1113,15 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
               <button
                 type="submit"
                 disabled={creditBusy}
-                className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2 text-xs font-black cursor-pointer disabled:opacity-50"
+                className={`rounded-xl text-white px-5 py-2 text-xs font-black cursor-pointer disabled:opacity-50 ${
+                  walletMode === "credit" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-red-600 hover:bg-red-500"
+                }`}
               >
-                {creditBusy ? "Crediting…" : `Credit ₹${Number(creditAmount) || 0} →`}
+                {creditBusy
+                  ? "Updating…"
+                  : walletMode === "credit"
+                  ? `+ Credit ₹${Number(creditAmount) || 0} →`
+                  : `- Deduct ₹${Number(creditAmount) || 0} →`}
               </button>
             </div>
           </form>

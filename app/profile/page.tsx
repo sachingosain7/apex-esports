@@ -6,6 +6,7 @@ import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { MatchIDPSection } from "@/components/MatchIDPSection";
 import { AppWalletPanel } from "@/components/AppWalletPanel";
 import { useDeviceProfile } from "@/lib/deviceCompat";
+import { formatPlayerId, formatPlayerUsername } from "@/lib/playerId";
 import {
   formatDateChipLabel,
   formatMonthLabel,
@@ -317,6 +318,30 @@ export default function ProfilePage() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copiedIdTag, setCopiedIdTag] = useState<"id" | "username" | null>(null);
+
+  const playerCode = useMemo(
+    () => formatPlayerId({ userId: authUserId, whatsapp: profile.whatsapp, email: userEmail }),
+    [authUserId, profile.whatsapp, userEmail]
+  );
+  const playerUsername = useMemo(
+    () =>
+      formatPlayerUsername({
+        ign: profile.ign,
+        displayName: profile.displayName,
+        email: userEmail,
+        squadName: profile.squadName,
+      }),
+    [profile.ign, profile.displayName, userEmail, profile.squadName]
+  );
+
+  const copyIdentity = (val: string, which: "id" | "username") => {
+    try {
+      navigator.clipboard?.writeText(val);
+      setCopiedIdTag(which);
+      setTimeout(() => setCopiedIdTag((prev) => (prev === which ? null : prev)), 2000);
+    } catch {}
+  };
 
   const loadRegistrations = useCallback(async () => {
     let regData: any[] = [];
@@ -652,6 +677,32 @@ export default function ProfilePage() {
                   🛡️ Default Squad: {profile.squadName}
                 </p>
               )}
+
+              {/* Copyable Unique Player ID & Username (For Admin Wallet Search & Support) */}
+              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => copyIdentity(playerCode, "id")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-amber-400/40 px-2.5 py-1 text-[11px] font-mono font-black text-[#FFB800] cursor-pointer transition-colors"
+                  title="Tap to copy your Player ID"
+                >
+                  <span>ID: {playerCode}</span>
+                  <span className="text-[10px] text-white/80 font-sans">
+                    {copiedIdTag === "id" ? "✓ Copied" : "📋 Copy"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyIdentity(playerUsername, "username")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-1 text-[11px] font-mono font-bold text-slate-200 cursor-pointer transition-colors max-w-full"
+                  title="Tap to copy your Username"
+                >
+                  <span className="truncate max-w-[160px]">{playerUsername}</span>
+                  <span className="text-[10px] text-amber-300 font-sans shrink-0">
+                    {copiedIdTag === "username" ? "✓ Copied" : "📋 Copy"}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
 

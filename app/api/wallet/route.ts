@@ -6,6 +6,7 @@ import {
   mutateUserWallet,
   resolveWalletKey,
 } from "@/lib/cashfreeServer";
+import { formatPlayerId } from "@/lib/playerId";
 
 export async function GET(req: NextRequest) {
   try {
@@ -25,6 +26,7 @@ export async function GET(req: NextRequest) {
         balancePaise: 0,
         transactions: [],
         withdrawals: [],
+        rechargeRequests: [],
         banned: ban.banned,
         banReason: ban.reason || null,
       });
@@ -46,6 +48,7 @@ export async function GET(req: NextRequest) {
         balancePaise: 0,
         transactions: [],
         withdrawals: [],
+        rechargeRequests: [],
         banned: ban.banned,
         banReason: ban.reason || null,
         schemaMissing: true,
@@ -145,6 +148,86 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         withdrawal: reqRow,
+        ...snap,
+      });
+    }
+
+    if (action === "request_recharge") {
+      const userId = body?.userId ? String(body.userId) : null;
+      const email = body?.email ? String(body.email) : null;
+      const whatsapp = body?.whatsapp ? String(body.whatsapp) : null;
+      const teamName = body?.teamName ? String(body.teamName) : null;
+      const utrRaw = String(body?.utr || "").replace(/\s+/g, "").trim();
+      const screenshotUrl = body?.screenshotUrl ? String(body.screenshotUrl) : null;
+      const amountRupees = Number(body?.amountRupees || 0);
+      const amountPaise = Math.round(amountRupees * 100);
+
+      if (!Number.isFinite(amountPaise) || amountPaise < 1000) {
+        return NextResponse.json(
+          { success: false, message: "Minimum wallet top-up amount is ₹10." },
+          { status: 400 }
+        );
+      }
+      if (!/^[a-zA-Z0-9]{6,32}$/.test(utrRaw)) {
+        return NextResponse.json(
+          { success: false, message: "Enter a valid 12-digit UTR / UPI Transaction ID." },
+          { status: 400 }
+        );
+      }
+
+      const walletKey = resolveWalletKey({ userId, whatsapp, email });
+      if (!walletKey) {
+        return NextResponse.json(
+          { success: false, message: "Sign in or link your WhatsApp number first." },
+          { status: 400 }
+        );
+      }
+
+      const sb = getAdminSupabase();
+      if (!sb) {
+        return NextResponse.json({ success: false, message: "Supabase not configured" }, { status: 500 });
+      }
+
+      const playerId = formatPlayerId({ userId, whatsapp, email });
+
+      // Duplicate UTR check across previous non-rejected wallet recharges
+      const { data: existingUtr } = await sb
+        .from("wallet_recharge_requests")
+        .select("id, status")
+        .eq("utr", utrRaw)
+        .neq("status", "rejected")
+        .maybeSingle();
+
+      if (existingUtr?.id) {
+        return NextResponse.json(
+          { success: false, message: `Duplicate UTR (${utrRaw}) already submitted.` },
+          { status: 400 }
+        );
+      }
+
+      const { data: row, error: insErr } = await sb
+        .from("wallet_recharge_requests")
+        .insert({
+          wallet_key: walletKey,
+          player_id: playerId,
+          user_id: userId,
+          email: email ? email.trim().toLowerCase() : null,
+          whatsapp: whatsapp ? whatsapp.replace(/\D/g, "").slice(-10) : null,
+          team_name: teamName,
+          amount_paise: amountPaise,
+          utr: utrRaw,
+          screenshot_url: screenshotUrl,
+          status: "pending",
+        })
+        .select("*")
+        .single();
+
+      if (insErr) throw insErr;
+
+      const snap = await getWalletSnapshot(walletKey);
+      return NextResponse.json({
+        success: true,
+        rechargeRequest: row,
         ...snap,
       });
     }

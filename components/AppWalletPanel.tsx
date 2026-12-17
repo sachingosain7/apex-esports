@@ -5,11 +5,20 @@ import { CASHFREE_LIVE_ENABLED, SUPPORT_WHATSAPP, UPI_ID, UPI_PAYEE_NAME } from 
 
 type WalletTx = {
   id: string;
-  tx_type: string;
+  kind: string;
   amount_paise: number;
-  balance_after_paise: number;
+  status?: string;
+  reference: string | null;
   note: string | null;
-  reference_id: string | null;
+  created_at: string;
+};
+
+type RechargeReq = {
+  id: string;
+  amount_paise: number;
+  utr: string;
+  status: "pending" | "approved" | "rejected";
+  admin_note: string | null;
   created_at: string;
 };
 
@@ -80,6 +89,7 @@ export function AppWalletPanel({
   const [totalWithdrawnPaise, setTotalWithdrawnPaise] = useState(0);
   const [transactions, setTransactions] = useState<WalletTx[]>([]);
   const [withdrawals, setWithdrawals] = useState<WithdrawalReq[]>([]);
+  const [rechargeRequests, setRechargeRequests] = useState<RechargeReq[]>([]);
   const [banned, setBanned] = useState(false);
   const [banReason, setBanReason] = useState<string | null>(null);
   const [schemaMissing, setSchemaMissing] = useState(false);
@@ -88,9 +98,12 @@ export function AppWalletPanel({
   // Panels: none | recharge | withdraw | history
   const [activeDrawer, setActiveDrawer] = useState<"none" | "recharge" | "withdraw" | "history">("none");
 
-  // Recharge state
+  // Recharge state (Cashfree + Manual UPI UTR Hybrid Fallback)
   const [rechargeAmount, setRechargeAmount] = useState("50");
   const [recharging, setRecharging] = useState(false);
+  const [rechargeUtr, setRechargeUtr] = useState("");
+  const [rechargeScreenshot, setRechargeScreenshot] = useState<string | null>(null);
+  const [submittingManualRecharge, setSubmittingManualRecharge] = useState(false);
 
   // Withdraw state
   const [withdrawAmount, setWithdrawAmount] = useState("");
@@ -123,6 +136,7 @@ export function AppWalletPanel({
         setTotalWithdrawnPaise(Number(data.totalWithdrawnPaise) || 0);
         setTransactions(Array.isArray(data.transactions) ? data.transactions : []);
         setWithdrawals(Array.isArray(data.withdrawals) ? data.withdrawals : []);
+        setRechargeRequests(Array.isArray(data.rechargeRequests) ? data.rechargeRequests : []);
         setBanned(Boolean(data.banned));
         setBanReason(data.banReason || null);
         setSchemaMissing(Boolean(data.schemaMissing));
@@ -307,6 +321,66 @@ export function AppWalletPanel({
     }
   };
 
+  const handleRechargeFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressQrImage(file);
+      setRechargeScreenshot(compressed);
+    } catch {
+      setStatusBanner({ ok: false, text: "Could not read screenshot. Try PNG or JPG." });
+    }
+  };
+
+  const handleSubmitManualRecharge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = Math.round(Number(rechargeAmount));
+    const cleanUtr = rechargeUtr.replace(/\s+/g, "").trim();
+    if (!Number.isFinite(amt) || amt < 10) {
+      setStatusBanner({ ok: false, text: "Minimum wallet recharge is ₹10." });
+      return;
+    }
+    if (!/^[a-zA-Z0-9]{6,32}$/.test(cleanUtr)) {
+      setStatusBanner({ ok: false, text: "Enter your 12-digit UTR / UPI Transaction ID." });
+      return;
+    }
+    setSubmittingManualRecharge(true);
+    setStatusBanner(null);
+    try {
+      const res = await fetch("/api/wallet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "request_recharge",
+          userId: userId || undefined,
+          email: email || undefined,
+          whatsapp: whatsapp || undefined,
+          teamName: teamName || undefined,
+          amountRupees: amt,
+          utr: cleanUtr,
+          screenshotUrl: rechargeScreenshot || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setStatusBanner({ ok: false, text: data?.message || "Top-up submission failed." });
+        return;
+      }
+      setRechargeRequests(Array.isArray(data.rechargeRequests) ? data.rechargeRequests : []);
+      setRechargeUtr("");
+      setRechargeScreenshot(null);
+      setActiveDrawer("history");
+      setStatusBanner({
+        ok: true,
+        text: `Top-up of ₹${amt} (UTR: ${cleanUtr}) submitted! Admin will credit your wallet right after verification.`,
+      });
+    } catch {
+      setStatusBanner({ ok: false, text: "Network error submitting top-up request." });
+    } finally {
+      setSubmittingManualRecharge(false);
+    }
+  };
+
   const balanceRupees = balancePaise / 100;
   const parsedWithdraw = Number(withdrawAmount) || 0;
   const remainingAfterWithdraw = Math.max(0, balanceRupees - parsedWithdraw);
@@ -405,7 +479,7 @@ export function AppWalletPanel({
                   : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
               }`}
             >
-              📜 History ({transactions.length + withdrawals.length})
+              📜 History ({transactions.length + withdrawals.length + rechargeRequests.length})
             </button>
           </div>
         </div>
@@ -428,41 +502,43 @@ export function AppWalletPanel({
           </div>
         )}
 
-        {/* Drawer 1: Recharge Wallet (Cashfree when live, 1-Tap Zero-Fee UPI Top-Up otherwise) */}
+        {/* Drawer 1: Recharge Wallet (Auto PG when enabled + Manual UPI/UTR Fallback ALWAYS available) */}
         {activeDrawer === "recharge" && (
-          CASHFREE_LIVE_ENABLED ? (
-            <form onSubmit={handleRechargeViaCashfree} className={`rounded-xl border p-4 space-y-3 ${subCardBg}`}>
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-black uppercase tracking-wider text-emerald-500">
-                  ⚡ Add Cash to Wallet via Cashfree (Auto-Credits Instantly)
-                </p>
+          <div className={`rounded-xl border p-4 space-y-4 ${subCardBg}`}>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-black uppercase tracking-wider text-emerald-500">
+                ⚡ Add Cash to App Wallet (1 Recharge = Multiple Lobbies)
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveDrawer("none")}
+                className="text-xs font-bold opacity-60 hover:opacity-100 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {["30", "50", "100", "200", "500"].map((amt) => (
                 <button
+                  key={amt}
                   type="button"
-                  onClick={() => setActiveDrawer("none")}
-                  className="text-xs font-bold opacity-60 hover:opacity-100 cursor-pointer"
+                  onClick={() => setRechargeAmount(amt)}
+                  className={`px-3 py-1 rounded-lg text-xs font-black border cursor-pointer ${
+                    rechargeAmount === amt
+                      ? "bg-emerald-500 border-emerald-500 text-slate-950"
+                      : isDark
+                      ? "border-white/15 bg-white/5 text-slate-200"
+                      : "border-slate-200 bg-slate-50 text-slate-800"
+                  }`}
                 >
-                  ✕
+                  +₹{amt}
                 </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {["30", "50", "100", "200", "500"].map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setRechargeAmount(amt)}
-                    className={`px-3 py-1 rounded-lg text-xs font-black border cursor-pointer ${
-                      rechargeAmount === amt
-                        ? "bg-emerald-500 border-emerald-500 text-slate-950"
-                        : isDark
-                        ? "border-white/15 bg-white/5 text-slate-200"
-                        : "border-slate-200 bg-slate-50 text-slate-800"
-                    }`}
-                  >
-                    +₹{amt}
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2">
+              ))}
+            </div>
+
+            {CASHFREE_LIVE_ENABLED && (
+              <form onSubmit={handleRechargeViaCashfree} className="flex flex-col sm:flex-row gap-2 pb-3 border-b border-slate-500/20">
                 <input
                   type="number"
                   min={10}
@@ -479,42 +555,13 @@ export function AppWalletPanel({
                   disabled={recharging}
                   className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-5 py-2.5 cursor-pointer disabled:opacity-50"
                 >
-                  {recharging ? "Opening Cashfree…" : `Pay ₹${Number(rechargeAmount) || 0} via Cashfree →`}
+                  {recharging ? "Opening Gateway…" : `⚡ Auto Pay ₹${Number(rechargeAmount) || 0} →`}
                 </button>
-              </div>
-            </form>
-          ) : (
-            <div className={`rounded-xl border p-4 space-y-3 ${subCardBg}`}>
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-black uppercase tracking-wider text-emerald-500">
-                  ⚡ Load App Wallet via UPI (1 Payment = Multiple Lobbies!)
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveDrawer("none")}
-                  className="text-xs font-bold opacity-60 hover:opacity-100 cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {["30", "50", "100", "200", "500"].map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setRechargeAmount(amt)}
-                    className={`px-3 py-1 rounded-lg text-xs font-black border cursor-pointer ${
-                      rechargeAmount === amt
-                        ? "bg-emerald-500 border-emerald-500 text-slate-950"
-                        : isDark
-                        ? "border-white/15 bg-white/5 text-slate-200"
-                        : "border-slate-200 bg-slate-50 text-slate-800"
-                    }`}
-                  >
-                    +₹{amt}
-                  </button>
-                ))}
-              </div>
+              </form>
+            )}
+
+            {/* 1-Tap UPI Pay + Hybrid Manual UTR Verification Fallback */}
+            <form onSubmit={handleSubmitManualRecharge} className="space-y-3">
               <div className="flex flex-col sm:flex-row gap-3 items-center">
                 <img
                   src="/payment-qr.png"
@@ -522,7 +569,7 @@ export function AppWalletPanel({
                   className="h-28 w-28 rounded-xl border border-slate-300 bg-white p-1 object-contain shrink-0"
                 />
                 <div className="flex-1 w-full space-y-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="number"
                       min={10}
@@ -549,18 +596,45 @@ export function AppWalletPanel({
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-4 py-2"
+                      className="rounded-xl border border-emerald-400/50 text-emerald-500 font-black text-xs px-3 py-2"
                     >
-                      ✓ Send Proof on WhatsApp
+                      WhatsApp Receipt
                     </a>
                   </div>
-                  <p className="text-[11px] opacity-75">
-                    After sending receipt on WhatsApp, Admin credits your wallet immediately so you can book future lobbies in 1 tap.
-                  </p>
                 </div>
               </div>
-            </div>
-          )
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-500/20">
+                <input
+                  type="text"
+                  value={rechargeUtr}
+                  onChange={(e) => setRechargeUtr(e.target.value.replace(/\s+/g, "").slice(0, 32))}
+                  placeholder="Enter 12-digit UTR / Ref ID after paying"
+                  className={`rounded-xl border px-3 py-2 font-mono text-xs font-bold outline-none ${
+                    isDark ? "border-white/15 bg-[#0E1730] text-white" : "border-slate-300 bg-slate-50 text-slate-900"
+                  }`}
+                />
+                <div className="flex items-center gap-2">
+                  <label className={`flex-1 text-center cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold ${
+                    isDark ? "border-white/15 bg-white/5 text-slate-200" : "border-slate-300 bg-slate-50 text-slate-800"
+                  }`}>
+                    📷 {rechargeScreenshot ? "Screenshot Attached ✓" : "Upload Screenshot (Optional)"}
+                    <input type="file" accept="image/*" onChange={handleRechargeFileChange} className="hidden" />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={submittingManualRecharge}
+                    className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-4 py-2 cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {submittingManualRecharge ? "Submitting…" : "Submit Top-Up →"}
+                  </button>
+                </div>
+              </div>
+              <p className="text-[10px] opacity-70">
+                Pay via UPI QR / App above and enter your 12-digit UTR so Admin can verify &amp; credit your App Wallet in 1 click (also works if any automatic gateway fails).
+              </p>
+            </form>
+          </div>
         )}
 
         {/* Drawer 2: Request Withdrawal (Supports Partial or Full Withdraw) */}
@@ -670,6 +744,43 @@ export function AppWalletPanel({
               </button>
             </div>
 
+            {rechargeRequests.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-black uppercase tracking-wider opacity-60">Wallet Top-Up Requests</p>
+                <div className="space-y-1.5">
+                  {rechargeRequests.map((r) => (
+                    <div
+                      key={r.id}
+                      className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 text-xs ${
+                        isDark ? "border-white/10 bg-white/5" : "border-slate-200 bg-slate-50"
+                      }`}
+                    >
+                      <div>
+                        <p className="font-black">
+                          +{fmtINR(r.amount_paise)} · UTR: {r.utr}
+                        </p>
+                        <p className="text-[10px] opacity-70">
+                          {new Date(r.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                          {r.admin_note ? ` · ${r.admin_note}` : ""}
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+                          r.status === "approved"
+                            ? "bg-emerald-500/20 text-emerald-500"
+                            : r.status === "rejected"
+                            ? "bg-red-500/20 text-red-500"
+                            : "bg-amber-500/20 text-amber-500"
+                        }`}
+                      >
+                        {r.status === "approved" ? "CREDITED ✓" : r.status === "rejected" ? "REJECTED" : "PENDING ADMIN"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {withdrawals.length > 0 && (
               <div className="space-y-1.5">
                 <p className="text-[10px] font-black uppercase tracking-wider opacity-60">Withdrawal Requests</p>
@@ -719,7 +830,8 @@ export function AppWalletPanel({
               ) : (
                 <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
                   {transactions.map((tx) => {
-                    const isCredit = tx.tx_type.includes("credit") || tx.tx_type === "refund" || tx.tx_type === "recharge";
+                    const isCredit = tx.amount_paise >= 0;
+                    const absPaise = Math.abs(tx.amount_paise);
                     return (
                       <div
                         key={tx.id}
@@ -728,14 +840,14 @@ export function AppWalletPanel({
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="font-bold truncate">{tx.note || tx.tx_type}</p>
+                          <p className="font-bold truncate">{tx.note || tx.kind}</p>
                           <p className="text-[10px] opacity-60">
                             {new Date(tx.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
-                            {" · "}Bal after: {fmtINR(tx.balance_after_paise)}
+                            {tx.reference ? ` · Ref: ${tx.reference}` : ""}
                           </p>
                         </div>
                         <span className={`font-mono font-black shrink-0 ${isCredit ? "text-emerald-500" : "text-red-500"}`}>
-                          {isCredit ? "+" : "-"}{fmtINR(tx.amount_paise)}
+                          {isCredit ? "+" : "-"}{fmtINR(absPaise)}
                         </span>
                       </div>
                     );

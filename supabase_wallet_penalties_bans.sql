@@ -69,11 +69,33 @@ CREATE TABLE IF NOT EXISTS public.banned_users (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_banned_users_identifier_unique ON public.banned_users(lower(identifier));
 
+-- 5. Manual / Hybrid Wallet Top-Up Requests (UPI QR / Screenshot / UTR fallback alongside automatic PG)
+CREATE TABLE IF NOT EXISTS public.wallet_recharge_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  wallet_key text NOT NULL,
+  player_id text,
+  user_id uuid,
+  email text,
+  whatsapp text,
+  team_name text,
+  amount_paise int NOT NULL CHECK (amount_paise > 0),
+  utr text NOT NULL,
+  screenshot_url text,
+  status text NOT NULL DEFAULT 'pending',
+  admin_note text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  processed_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS idx_wallet_recharges_status_created ON public.wallet_recharge_requests(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_wallet_recharges_wallet ON public.wallet_recharge_requests(wallet_key, created_at DESC);
+
 -- Permissions & RLS
 GRANT ALL ON TABLE public.user_wallets TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.wallet_transactions TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.withdrawal_requests TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.banned_users TO anon, authenticated, service_role;
+GRANT ALL ON TABLE public.wallet_recharge_requests TO anon, authenticated, service_role;
 
 ALTER TABLE public.user_wallets ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "allow_public_wallets" ON public.user_wallets;
@@ -90,3 +112,7 @@ CREATE POLICY "allow_public_withdrawals" ON public.withdrawal_requests FOR ALL T
 ALTER TABLE public.banned_users ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "allow_public_bans" ON public.banned_users;
 CREATE POLICY "allow_public_bans" ON public.banned_users FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+ALTER TABLE public.wallet_recharge_requests ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "allow_public_wallet_recharges" ON public.wallet_recharge_requests;
+CREATE POLICY "allow_public_wallet_recharges" ON public.wallet_recharge_requests FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);

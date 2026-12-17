@@ -6,6 +6,7 @@ import {
   mutateUserWallet,
   resolveWalletKey,
 } from "@/lib/cashfreeServer";
+import { formatPlayerId, formatPlayerUsername } from "@/lib/playerId";
 
 async function requireAdminCaller(req: NextRequest) {
   const authHeader = req.headers.get("authorization") || "";
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
   const sb = auth.sb;
   const svc = getServiceRoleSupabase();
 
-  // 1. Load all wallets, withdrawals, bans safely
+  // 1. Load all wallets, withdrawals, recharge requests, bans safely
   const [walletsRes, withdrawalsRes, bansRes, regsRes] = await Promise.all([
     sb.from("user_wallets").select("*").order("updated_at", { ascending: false }).limit(300),
     sb.from("withdrawal_requests").select("*").order("created_at", { ascending: false }).limit(150),
@@ -62,6 +63,16 @@ export async function GET(req: NextRequest) {
       .order("created_at", { ascending: false })
       .limit(400),
   ]);
+
+  let rechargeRequests: unknown[] = [];
+  try {
+    const { data: rr } = await sb
+      .from("wallet_recharge_requests")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(150);
+    rechargeRequests = rr || [];
+  } catch {}
 
   const wallets = walletsRes.data || [];
   const walletMap = new Map<string, any>();
@@ -96,6 +107,13 @@ export async function GET(req: NextRequest) {
 
           usersList.push({
             userId: u.id,
+            playerId: formatPlayerId({ userId: u.id, whatsapp: cleanWa, email: u.email }),
+            username: formatPlayerUsername({
+              ign: meta.ign,
+              displayName: meta.display_name || meta.full_name || meta.name,
+              email: u.email,
+              squadName: meta.squad_name,
+            }),
             email: u.email || "",
             provider: String(u.app_metadata?.provider || "email"),
             displayName: meta.display_name || meta.full_name || meta.name || "",
@@ -125,6 +143,8 @@ export async function GET(req: NextRequest) {
       const w = walletMap.get(wKey);
       usersList.push({
         userId: r.user_id || "",
+        playerId: formatPlayerId({ userId: r.user_id, whatsapp: cleanWa }),
+        username: formatPlayerUsername({ squadName: r.team_name }),
         email: "",
         provider: "whatsapp-guest",
         displayName: r.team_name,
@@ -147,6 +167,7 @@ export async function GET(req: NextRequest) {
     authUsersLoaded,
     users: usersList,
     withdrawals: withdrawalsRes.data || [],
+    rechargeRequests,
     bans,
     schemaMissing: Boolean(walletsRes.error && walletsRes.error.message.includes("does not exist")),
   });
@@ -280,6 +301,111 @@ export async function POST(req: NextRequest) {
         success: true,
         balancePaise: res.balancePaise,
         message: `Credited ₹${amountRupees} to user wallet!`,
+      });
+    }
+
+    // ── 2b. Debit / Seize Wallet Balance (Ban Penalty or Manual Deduction) ──
+    if (action === "debit_wallet") {
+      const userId = body?.userId ? String(body.userId) : null;
+      const email = body?.email ? String(body.email) : null;
+      const whatsapp = body?.whatsapp ? String(body.whatsapp) : null;
+      const walletKey =
+        (body?.walletKey ? String(body.walletKey) : null) ||
+        resolveWalletKey({ userId, email, whatsapp });
+
+      if (!walletKey) {
+        return NextResponse.json({ success: false, message: "Wallet not found." }, { status: 400 });
+      }
+
+      const { data: walletRow } = await sb
+        .from("user_wallets")
+        .select("balance_paise")
+        .eq("wallet_key", walletKey)
+        .maybeSingle();
+
+      const currentPaise = walletRow?.balance_paise ?? 0;
+      const seizeAll = Boolean(body?.seizeAll);
+      const requestedPaise = seizeAll ? currentPaise : Math.round(Number(body?.amountRupees || 0) * 100);
+      const note = String(body?.note || (seizeAll ? "Full balance seized on ban / rule violation" : "Admin manual wallet deduction")).trim();
+
+      if (requestedPaise <= 0) {
+        return NextResponse.json(
+          { success: false, message: seizeAll ? "User wallet is already ₹0." : "Enter a valid positive deduction amount." },
+          { status: 400 }
+        );
+      }
+
+      if (requestedPaise > currentPaise) {
+        return NextResponse.json(
+          { success: false, message: `User only has ₹${(currentPaise / 100).toFixed(2)} in wallet.` },
+          { status: 400 }
+        );
+      }
+
+      const res = await mutateUserWallet({
+        walletKey,
+        userId,
+        email,
+        whatsapp,
+        deltaPaise: -requestedPaise,
+        kind: "admin_debit",
+        note: `${note} (by ${auth.adminEmail})`,
+      });
+
+      return NextResponse.json({
+        success: true,
+        balancePaise: res.balancePaise,
+        message: `Deducted ₹${(requestedPaise / 100).toFixed(2)} from user wallet.`,
+      });
+    }
+
+    // ── 2c. Process Manual / Fallback Wallet Top-Up Request ──
+    if (action === "process_recharge") {
+      const rechargeId = String(body?.rechargeId || "");
+      const decision = body?.decision === "approved" ? "approved" : "rejected";
+      const adminNote = String(body?.adminNote || "").trim();
+
+      const { data: rReq } = await sb
+        .from("wallet_recharge_requests")
+        .select("*")
+        .eq("id", rechargeId)
+        .maybeSingle();
+
+      if (!rReq) {
+        return NextResponse.json({ success: false, message: "Top-up request not found" }, { status: 404 });
+      }
+      if (rReq.status !== "pending") {
+        return NextResponse.json({ success: false, message: "Already processed" }, { status: 400 });
+      }
+
+      if (decision === "approved") {
+        await mutateUserWallet({
+          walletKey: rReq.wallet_key,
+          userId: rReq.user_id,
+          email: rReq.email,
+          whatsapp: rReq.whatsapp,
+          deltaPaise: rReq.amount_paise,
+          kind: "recharge",
+          reference: `MANUAL_RECHARGE_${rReq.id}`,
+          note: `Wallet top-up verified (UTR: ${rReq.utr}, approved by ${auth.adminEmail})`,
+        });
+      }
+
+      await sb
+        .from("wallet_recharge_requests")
+        .update({
+          status: decision,
+          admin_note: adminNote || null,
+          processed_at: new Date().toISOString(),
+        })
+        .eq("id", rechargeId);
+
+      return NextResponse.json({
+        success: true,
+        message:
+          decision === "approved"
+            ? `Credited ₹${(rReq.amount_paise / 100).toFixed(0)} to player wallet!`
+            : "Top-up request rejected.",
       });
     }
 
