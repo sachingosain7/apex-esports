@@ -102,6 +102,7 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
   const [grantTeamName, setGrantTeamName] = useState("");
   const [grantWhatsapp, setGrantWhatsapp] = useState("");
   const [grantSlotNumber, setGrantSlotNumber] = useState("");
+  const [grantUtr, setGrantUtr] = useState("");
   const [grantNote, setGrantNote] = useState("WhatsApp / Direct Host Access");
   const [grantBusy, setGrantBusy] = useState(false);
 
@@ -208,6 +209,7 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
         teamName: grantTeamName.trim(),
         whatsapp: grantWhatsapp.replace(/\D/g, "").slice(-10),
         slotNumber: grantSlotNumber ? Number(grantSlotNumber) : undefined,
+        utr: grantUtr.trim() || undefined,
         note: grantNote,
       });
       if (!data?.success) {
@@ -218,6 +220,7 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
       setGrantTeamName("");
       setGrantWhatsapp("");
       setGrantSlotNumber("");
+      setGrantUtr("");
       setGrantUserId("");
       loadAll();
     } finally {
@@ -782,15 +785,31 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
             </div>
             <div>
               <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
-                Audit Note (Why Granted)
+                Payment UTR (Optional)
               </label>
               <input
                 type="text"
-                value={grantNote}
-                onChange={(e) => setGrantNote(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs font-semibold text-slate-900 outline-none"
+                value={grantUtr}
+                onChange={(e) => setGrantUtr(e.target.value)}
+                placeholder="UPI transaction ID (e.g. 542198012345)"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm font-bold text-slate-900 outline-none focus:border-indigo-600"
               />
+              <p className="text-[10px] text-slate-400 mt-1">
+                From the direct QR / social-media payment. Auto-generated if blank.
+              </p>
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[11px] font-black uppercase text-slate-500 mb-1">
+              Audit Note (Why Granted)
+            </label>
+            <input
+              type="text"
+              value={grantNote}
+              onChange={(e) => setGrantNote(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs font-semibold text-slate-900 outline-none"
+            />
           </div>
 
           <button

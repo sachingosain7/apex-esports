@@ -103,7 +103,65 @@ export async function getWalletSnapshot(walletKey: string) {
   };
 }
 
+// Atomic wallet write via the Postgres wallet_apply() RPC: a single transaction that
+// serializes on the wallet_key, so concurrent recharges/debits can never lose updates.
+// Falls back to the legacy read-modify-write only if the RPC has not been installed yet.
 export async function mutateUserWallet(params: {
+  walletKey: string;
+  userId?: string | null;
+  email?: string | null;
+  whatsapp?: string | null;
+  deltaPaise: number; // positive = credit, negative = debit
+  kind:
+    | "recharge"
+    | "lobby_booking"
+    | "refund_credit"
+    | "withdrawal_debit"
+    | "prize_credit"
+    | "admin_credit"
+    | "admin_debit";
+  reference?: string;
+  note?: string;
+}) {
+  const sb = getAdminSupabase();
+  if (!sb) throw new Error("Supabase not configured");
+
+  const { walletKey, userId, email, whatsapp, deltaPaise, kind, reference, note } = params;
+
+  const { data, error } = await sb.rpc("wallet_apply", {
+    p_wallet_key: walletKey,
+    p_user_id: userId || null,
+    p_email: (email || "").trim().toLowerCase() || null,
+    p_whatsapp: (whatsapp || "").replace(/\D/g, "").slice(-10) || null,
+    p_delta_paise: deltaPaise,
+    p_kind: kind,
+    p_reference: reference || null,
+    p_note: note || null,
+  });
+
+  if (!error && data) {
+    const row = (Array.isArray(data) ? data[0] : data) as
+      | { duplicate?: boolean; balance_paise?: number }
+      | null;
+    return { duplicate: Boolean(row?.duplicate), balancePaise: Number(row?.balance_paise ?? 0) };
+  }
+
+  const msg = error?.message || "";
+  const missingRpc =
+    (msg.includes("wallet_apply") &&
+      (msg.includes("does not exist") || msg.includes("Could not find"))) ||
+    error?.code === "PGRST202";
+
+  if (!missingRpc) {
+    if (msg.includes("insufficient_balance")) throw new Error("Insufficient wallet balance.");
+    throw new Error(msg || "Wallet update failed.");
+  }
+
+  // Legacy fallback (only until supabase_production_hardening.sql is applied).
+  return mutateUserWalletLegacy(params);
+}
+
+async function mutateUserWalletLegacy(params: {
   walletKey: string;
   userId?: string | null;
   email?: string | null;
@@ -240,12 +298,17 @@ export async function finalizeConfirmedCashfreeOrder(params: {
   const { supabaseOrderId, cashfreeOrderId, referenceId, amountPaise } = params;
   const utrValue = (referenceId || cashfreeOrderId).slice(0, 64);
 
-  // 1. Upsert payment as approved (idempotent on utr or order_id)
-  const { data: existingByOrder } = await sb
+  // 1. Upsert payment as approved (idempotent). Use a limited lookup (never .maybeSingle,
+  //    which throws if more than one payment row exists for the order and would leave the
+  //    order stuck as "pending" after a successful payment).
+  const { data: existingRows } = await sb
     .from("payments")
     .select("id")
     .eq("order_id", supabaseOrderId)
-    .maybeSingle();
+    .order("created_at", { ascending: false })
+    .limit(1);
+
+  const existingByOrder = existingRows?.[0];
 
   if (existingByOrder?.id) {
     await sb

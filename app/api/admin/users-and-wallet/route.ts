@@ -191,6 +191,9 @@ export async function POST(req: NextRequest) {
       const whatsappRaw = String(body?.whatsapp || "").replace(/\D/g, "").slice(-10);
       const userId = body?.userId ? String(body.userId) : null;
       const slotNumber = body?.slotNumber ? Number(body.slotNumber) : null;
+      // Optional real UTR from a direct QR / social-media payment. When omitted a
+      // HOSTGRANT-<timestamp> reference is generated for traceability.
+      const utrRaw = String(body?.utr || "").trim().replace(/\s+/g, "");
       const note = String(body?.note || "Host Manual Direct Access").trim();
 
       if (!eventId || !teamName || whatsappRaw.length !== 10) {
@@ -227,7 +230,7 @@ export async function POST(req: NextRequest) {
 
       if (ordErr || !ord) throw ordErr || new Error("Could not create order");
 
-      const grantRef = `HOSTGRANT-${Date.now().toString().slice(-8)}`;
+      const grantRef = utrRaw || `HOSTGRANT-${Date.now().toString().slice(-8)}`;
       await sb.from("payments").insert({
         order_id: ord.id,
         utr: grantRef,
@@ -262,7 +265,7 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: `Granted instant confirmed access to "${teamName}" in ${ev.title} (${grantRef})!`,
+        message: `Granted instant confirmed access to "${teamName}" in ${ev.title} (ref: ${grantRef})!`,
       });
     }
 

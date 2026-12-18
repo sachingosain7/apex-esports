@@ -1049,6 +1049,12 @@ function PhaseBPaying({
               "Duplicate UTR detected: This UTR has already been used for another tournament registration. Each slot requires a separate payment."
             );
           }
+          if (rpcErr.message.includes("event_full")) {
+            throw new Error(
+              rpcErr.message.replace(/^.*event_full:\s*/, "") ||
+              "This lobby just got full. Please pick another lobby."
+            );
+          }
           if (rpcErr.message.includes("orders_whatsapp_check")) {
             console.warn("orders_whatsapp_check legacy DB warning handled gracefully");
           } else {
@@ -2295,6 +2301,7 @@ function RegisterContent() {
         let orderId: string | null = null;
         let expiresAt: string | null = null;
         let totalPaise: number = events.reduce((acc, ev) => acc + effectiveFee(ev), 0);
+        let fullMsg: string | null = null;
 
         // Strategy 1: Try canonical create_order RPC
         try {
@@ -2303,7 +2310,9 @@ function RegisterContent() {
             p_events: events.map((ev) => ev.id),
             p_teams: events.map(() => team),
           });
-          if (!ordError && ordData) {
+          if (ordError?.message.includes("event_full")) {
+            fullMsg = ordError.message.replace(/^.*event_full:\s*/, "");
+          } else if (!ordError && ordData) {
             const d = ordData as { order_id?: string; id?: string; expires_at?: string; total_paise?: number };
             orderId = d.order_id || d.id || null;
             expiresAt = d.expires_at || null;
@@ -2314,14 +2323,16 @@ function RegisterContent() {
         }
 
         // Strategy 2: Try create_registration_order RPC
-        if (!orderId) {
+        if (!orderId && !fullMsg) {
           try {
             const { data: regData, error: regError } = await supabase.rpc("create_registration_order", {
               p_event_ids: events.map((e) => e.id),
               p_whatsapp: cleanPhone,
               p_team_name: team,
             });
-            if (!regError && regData) {
+            if (regError?.message.includes("event_full")) {
+              fullMsg = regError.message.replace(/^.*event_full:\s*/, "");
+            } else if (!regError && regData) {
               const d = regData as { order_id?: string; id?: string; expires_at?: string; total_paise?: number };
               orderId = d.order_id || d.id || null;
               expiresAt = d.expires_at || null;
@@ -2330,6 +2341,11 @@ function RegisterContent() {
           } catch {
             // fallback to next strategy
           }
+        }
+
+        // A full lobby must NOT fall through to the direct-insert path (that would oversell).
+        if (fullMsg) {
+          throw new Error(fullMsg || "This lobby is already full. Please pick another lobby.");
         }
 
         // Strategy 3: Direct table insert fallback

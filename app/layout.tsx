@@ -33,9 +33,10 @@ export const metadata: Metadata = {
   creator: ORG_NAME,
   manifest: "/manifest.json",
   icons: {
-    icon: "/icon.svg",
+    icon: ["/icon.svg", "/icon-192.png", "/icon-512.png"],
     shortcut: "/icon.svg",
-    apple: "/icon.svg",
+    // iOS "Add to Home Screen" ignores SVG — it needs a 180x180 PNG apple-touch-icon.
+    apple: "/apple-touch-icon.png",
   },
   appleWebApp: {
     capable: true,

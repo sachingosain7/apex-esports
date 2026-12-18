@@ -1,0 +1,8 @@
+{
+  "latestVersionCode": 4,
+  "latestVersionName": "2.2",
+  "apkUrl": "",
+  "forceUpdate": true,
+  "releaseNotes": "A new version of Uprising Esports is available. Please update to continue.",
+  "_note": "When you release a new APK: (1) bump versionCode in android/app/build.gradle, (2) bump appendUserAgent number in capacitor.config.ts AND android/app/src/main/assets/capacitor.config.json to the SAME number, (3) bump latestVersionCode here and set apkUrl to the downloadable .apk, (4) build the new APK, (5) redeploy to Vercel."
+}

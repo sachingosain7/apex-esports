@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState, useCallback, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
@@ -30,6 +30,7 @@ import {
   uploadEventPosterImage,
 } from "@/lib/eventPosters";
 import { resolveGeminiKey, ACTIVE_GEMINI_API_KEY } from "@/lib/gemini";
+import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -8041,8 +8042,9 @@ function RoleManagerTab({ showToast }: { showToast: (m: string, t: "success" | "
 // Main Page & Analytics Dashboard
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function AdminPage() {
+function AdminPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userRoles, setUserRoles] = useState<UserRole[]>([]);
   const [authLoading, setAuthLoading] = useState(true);
@@ -8050,22 +8052,8 @@ export default function AdminPage() {
   const [commsEventId, setCommsEventId] = useState<string | null>(null);
   const [commsDefaultSubTab, setCommsDefaultSubTab] = useState<"general" | "private" | "voice">("general");
   const [incomingCallAlert, setIncomingCallAlert] = useState<(VoiceCallRequest & { event_title?: string }) | null>(null);
-  const [paymentNotifs, setPaymentNotifs] = useState<
-    {
-      utr: string;
-      teamName: string;
-      whatsapp: string;
-      amountPaise: number;
-      eventId: string | null;
-      eventTitle: string;
-      createdAt: string;
-      isNew?: boolean;
-    }[]
-  >([]);
-  const [notifBellOpen, setNotifBellOpen] = useState(false);
   const [paymentFocusLobbyId, setPaymentFocusLobbyId] = useState<string | null>(null);
   const [paymentRefreshSignal, setPaymentRefreshSignal] = useState(0);
-  const notifDropdownRef = useRef<HTMLDivElement>(null);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -8190,7 +8178,8 @@ export default function AdminPage() {
       const sorted = Array.from(itemsMap.values()).sort(
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
-      setPaymentNotifs(sorted);
+      // Keeps the sidebar / banner pending-payment count in sync. The detailed
+      // per-lobby rows now live in the unified notification center (🔔).
       setMetrics((prev) => ({ ...prev, pendingPayments: sorted.length }));
     } catch {}
   }, []);
@@ -8212,7 +8201,14 @@ export default function AdminPage() {
       setAuthLoading(false);
 
       if (roles.includes("owner") || roles.includes("admin") || roles.includes("moderator") || roles.includes("finance")) {
-        setActiveTab("generator");
+        // Honor a notification deep-link (?tab=...) so tapping an alert lands on
+        // the exact workflow; otherwise default to the Bulk Generator.
+        const urlTab = new URLSearchParams(window.location.search).get("tab");
+        if (urlTab && TABS.some((t) => t.id === urlTab)) {
+          setActiveTab(urlTab as AdminTab);
+        } else {
+          setActiveTab("generator");
+        }
       }
 
       // Fetch quick metrics (include kind & archived_at so tournaments aren't hidden by 3AM scrim cleanup)
@@ -8264,6 +8260,20 @@ export default function AdminPage() {
     return () => { if (toastTimer.current) clearTimeout(toastTimer.current); };
   }, [router]);
 
+  // Notification deep-links: /admin?tab=<flow>&lobby=<eventId>
+  // Tapping an alert in the unified bell routes here, so the admin lands on the
+  // exact workflow that needs action instead of a generic dashboard.
+  useEffect(() => {
+    const tab = searchParams.get("tab");
+    const lobby = searchParams.get("lobby");
+    if (tab && TABS.some((t) => t.id === tab)) {
+      // Syncing the URL (an external store) into tab state — intentional.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setActiveTab(tab as AdminTab);
+    }
+    if (lobby) setPaymentFocusLobbyId(lobby);
+  }, [searchParams]);
+
   // Global Incoming Voice Call Request Listener across all Admin tabs
   useEffect(() => {
     if (userRoles.length === 0) return;
@@ -8288,45 +8298,14 @@ export default function AdminPage() {
 
     loadPendingPaymentNotifications();
 
+    // Bridges realtime payment activity to (a) the sidebar/banner pending-payment
+    // count and (b) the Payments tab refresh signal. The unified 🔔 bell owns the
+    // actual alert toast + sound, so we deliberately don't double-notify here.
     const payAlertCh = supabase
       .channel("admin-payment-alerts")
-      .on("broadcast", { event: "new_payment_submitted" }, ({ payload }) => {
-        const data = payload as {
-          utr?: string;
-          amount_paise?: number;
-          team_name?: string;
-          whatsapp?: string;
-          event_ids?: string[];
-          event_titles?: string[];
-          created_at?: string;
-        };
-        if (!data?.utr) return;
-
-        const groupName = data.event_titles?.[0] || "Match Lobby";
-        const newItem = {
-          utr: data.utr,
-          teamName: data.team_name || "Squad",
-          whatsapp: data.whatsapp || "",
-          amountPaise: data.amount_paise || 3000,
-          eventId: data.event_ids?.[0] || null,
-          eventTitle: groupName,
-          createdAt: data.created_at || new Date().toISOString(),
-          isNew: true,
-        };
-
-        setPaymentNotifs((prev) => {
-          const without = prev.filter((x) => x.utr !== newItem.utr);
-          const next = [newItem, ...without];
-          setMetrics((m) => ({ ...m, pendingPayments: next.length }));
-          return next;
-        });
-
+      .on("broadcast", { event: "new_payment_submitted" }, () => {
+        loadPendingPaymentNotifications();
         setPaymentRefreshSignal((s) => s + 1);
-        playAlertTone("join");
-        showToast(
-          `🔔 New ₹${Math.round((data.amount_paise || 3000) / 100)} payment from ${newItem.teamName} in "${groupName}"! Tap 🔔 top-right to approve.`,
-          "success"
-        );
       })
       .subscribe();
 
@@ -8335,30 +8314,18 @@ export default function AdminPage() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "payments" },
-        (payload: { eventType?: string; new?: { utr?: string; status?: string } }) => {
-          if (payload.eventType === "INSERT" && payload.new?.status === "pending_verification") {
-            playAlertTone("join");
-            showToast(`🔔 New payment pending approval (UTR: ${payload.new.utr}) — check 🔔 top-right!`, "success");
-          }
+        () => {
           loadPendingPaymentNotifications();
           setPaymentRefreshSignal((s) => s + 1);
         }
       )
       .subscribe();
 
-    const handleClickOutside = (e: MouseEvent) => {
-      if (notifDropdownRef.current && !notifDropdownRef.current.contains(e.target as Node)) {
-        setNotifBellOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-
     return () => {
       supabase.removeChannel(payAlertCh);
       supabase.removeChannel(dbPayCh);
-      document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [userRoles.length, loadPendingPaymentNotifications, showToast]);
+  }, [userRoles.length, loadPendingPaymentNotifications]);
 
   if (authLoading) {
     return (
@@ -8581,7 +8548,7 @@ export default function AdminPage() {
             </div>
           </div>
 
-          {/* Quick Action Links + App-Style Payment Notification Bell + 1-Tap Discord Hub */}
+          {/* Quick Action Links + Unified Notification Center + 1-Tap Discord Hub */}
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
               href="/comms"
@@ -8592,155 +8559,8 @@ export default function AdminPage() {
               <span className="hidden xs:inline">Discord</span>
             </Link>
 
-            {/* ── Top-Right App-Style Notification Bell Icon (🔔) ── */}
-            <div className="relative" ref={notifDropdownRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  const nextOpen = !notifBellOpen;
-                  setNotifBellOpen(nextOpen);
-                  if (nextOpen) loadPendingPaymentNotifications();
-                }}
-                className={`relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
-                  paymentNotifs.length > 0
-                    ? "bg-amber-400/20 border-amber-400/60 text-amber-300 hover:bg-amber-400/30"
-                    : "bg-white/10 border-white/20 text-slate-200 hover:bg-white/20"
-                }`}
-                aria-label="Payment Approval Notifications"
-                title="Pending Payment Notifications by Lobby/Group"
-              >
-                <span className="text-base sm:text-lg">🔔</span>
-                {paymentNotifs.length > 0 && (
-                  <>
-                    <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-md border-2 border-[#0A1128]">
-                      {paymentNotifs.length}
-                    </span>
-                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-400 animate-ping opacity-60 pointer-events-none" />
-                  </>
-                )}
-              </button>
-
-              {/* ── Dropdown Notification Panel ── */}
-              {notifBellOpen && (
-                <div className="fixed sm:absolute right-2 sm:right-0 top-14 sm:top-12 w-[calc(100vw-16px)] sm:w-[390px] bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="bg-[#0A1128] text-white px-4 py-3 flex items-center justify-between border-b border-white/10">
-                    <div className="flex items-center gap-2">
-                      <span>🔔</span>
-                      <div>
-                        <p className="text-xs font-black tracking-tight">Payment Notifications</p>
-                        <p className="text-[10px] text-slate-300">
-                          {paymentNotifs.length > 0
-                            ? `${paymentNotifs.length} group approval${paymentNotifs.length > 1 ? "s" : ""} waiting`
-                            : "All lobby payments verified"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => loadPendingPaymentNotifications()}
-                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-200 cursor-pointer"
-                        title="Sync notifications"
-                      >
-                        🔄 Sync
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setNotifBellOpen(false)}
-                        className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-slate-300 flex items-center justify-center cursor-pointer"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="max-h-[62vh] overflow-y-auto divide-y divide-slate-100">
-                    {paymentNotifs.length === 0 ? (
-                      <div className="p-8 text-center space-y-1.5">
-                        <span className="text-3xl block">✅</span>
-                        <p className="text-xs font-black text-slate-800">All Caught Up!</p>
-                        <p className="text-[11px] text-slate-500">
-                          When a captain submits a new UPI payment, the exact lobby &amp; team will appear here automatically.
-                        </p>
-                      </div>
-                    ) : (
-                      paymentNotifs.map((n) => (
-                        <div
-                          key={n.utr}
-                          className={`p-3.5 hover:bg-slate-50 transition-colors space-y-2 ${
-                            n.isNew ? "bg-amber-50/60" : "bg-white"
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 space-y-1">
-                              {/* Group / Lobby Badge */}
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-900 border border-indigo-200 text-[10px] font-black">
-                                  🎮 Group: {n.eventTitle}
-                                </span>
-                                {n.isNew && (
-                                  <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[9px] font-black uppercase">
-                                    NEW
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs font-black text-slate-900 truncate">
-                                {n.teamName} ·{" "}
-                                <span className="text-emerald-700 font-mono">
-                                  ₹{Math.round(n.amountPaise / 100)}
-                                </span>
-                              </p>
-                              <p className="text-[10px] font-mono text-slate-500">
-                                UTR: {n.utr} {n.whatsapp ? `· +91 ${n.whatsapp}` : ""}
-                              </p>
-                            </div>
-                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                              {new Date(n.createdAt).toLocaleTimeString("en-IN", {
-                                hour: "numeric",
-                                minute: "2-digit",
-                                hour12: true,
-                                timeZone: "Asia/Kolkata",
-                              })}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setNotifBellOpen(false);
-                                setActiveTab("payments");
-                                if (n.eventId) {
-                                  setPaymentFocusLobbyId(n.eventId);
-                                }
-                              }}
-                              className="flex-1 py-2 px-3 rounded-xl text-[11px] font-black bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 transition-colors cursor-pointer shadow-2xs"
-                            >
-                              Approve in &quot;{n.eventTitle}&quot; →
-                            </button>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  {paymentNotifs.length > 0 && (
-                    <div className="bg-slate-50 border-t border-slate-200 p-2.5 text-center">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNotifBellOpen(false);
-                          setActiveTab("payments");
-                        }}
-                        className="text-xs font-black text-indigo-700 hover:text-indigo-900 cursor-pointer"
-                      >
-                        Open Full Payments &amp; UTR Dashboard →
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            {/* ── Unified Notification Center (🔔) — every workflow, one bell ── */}
+            <PlayerNotificationBell isAdmin />
 
             <Link
               href="/"
@@ -9075,5 +8895,21 @@ export default function AdminPage() {
         </div>
       )}
     </div>
+  );
+}
+
+// useSearchParams() must sit inside a Suspense boundary, so the dashboard body
+// is wrapped here (same pattern as /comms and /register).
+export default function AdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center">
+          <div className="w-10 h-10 border-2 border-slate-300 border-t-[#FFB800] rounded-full animate-spin" />
+        </div>
+      }
+    >
+      <AdminPageContent />
+    </Suspense>
   );
 }

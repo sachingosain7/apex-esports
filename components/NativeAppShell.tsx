@@ -15,6 +15,12 @@ import {
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { useGlobalVoice } from "@/components/GlobalVoiceProvider";
 import { runBackHandlers } from "@/lib/nativeBack";
+import {
+  AppVersionManifest,
+  fetchLatestManifest,
+  getInstalledVersionCode,
+  needsUpdate,
+} from "@/lib/appUpdate";
 
 declare global {
   interface Window {
@@ -59,6 +65,15 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [profile, setProfile] = useState<PlayerProfileData>(DEFAULT_PLAYER_PROFILE);
+
+  // ── APK in-app update gate ────────────────────────────────────────────────
+  // On native builds only. Reads the installed versionCode from the WebView UA and
+  // compares it to the latest manifest hosted on Vercel. When a newer build is
+  // published, a non-dismissible update screen blocks the app until the user updates.
+  const [updateState, setUpdateState] = useState<"checking" | "required" | "ok">(
+    "checking"
+  );
+  const [updateManifest, setUpdateManifest] = useState<AppVersionManifest | null>(null);
 
   // Live values consumed by the native hardware back-button guard (kept in refs so
   // the global handler never has to be re-registered on every render).
@@ -105,9 +120,41 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
     pathnameRef.current = pathname;
   }, [pathname]);
 
+  // Check for a newer published APK and gate the app if a forced update is due.
+  useEffect(() => {
+    if (!device.isNativeApp) {
+      setUpdateState("ok");
+      return;
+    }
+    const controller = new AbortController();
+    (async () => {
+      const manifest = await fetchLatestManifest(controller.signal);
+      if (!manifest) {
+        setUpdateState("ok"); // can't reach the manifest → don't block the app
+        return;
+      }
+      const installed = getInstalledVersionCode();
+      if (needsUpdate(installed, manifest) && manifest.forceUpdate) {
+        setUpdateManifest(manifest);
+        setUpdateState("required");
+      } else {
+        setUpdateState("ok");
+      }
+    })();
+    return () => controller.abort();
+  }, [device.isNativeApp]);
+
+  const updateRequiredRef = useRef(false);
+  useEffect(() => {
+    updateRequiredRef.current = updateState === "required";
+  }, [updateState]);
+
   // Expose the Android hardware back-button guard to the native shell (MainActivity).
   useEffect(() => {
     window.__uprisingBackGuard = (canGoBack: boolean) => {
+      // 0) A forced-update screen is non-dismissible — consume every back press.
+      if (updateRequiredRef.current) return "handled";
+
       // 1) Any registered in-app overlay (AI support panel, sheet, modal) closes first.
       if (runBackHandlers()) return "handled";
 
@@ -485,6 +532,64 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
           className="fixed left-1/2 -translate-x-1/2 bottom-24 z-[60] rounded-full border border-white/15 bg-black/85 px-4 py-2 text-xs font-bold text-slate-100 shadow-lg backdrop-blur-xl"
         >
           Press back again to exit
+        </div>
+      )}
+
+      {/* ── Forced APK Update Screen (non-dismissible) ── */}
+      {updateState === "required" && updateManifest && (
+        <div className="fixed inset-0 z-[100] bg-[#060B19] flex items-center justify-center safe-top safe-bottom overflow-y-auto">
+          <div className="w-full max-w-md mx-auto p-6 space-y-6 text-center">
+            <div className="mx-auto w-20 h-20 rounded-3xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-2xl shadow-amber-500/30">
+              <svg className="w-10 h-10 text-slate-950" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 7.5L7.5 3m0 0L12 7.5M7.5 3v13.5m13.5 0L16.5 21m0 0L12 16.5m4.5 4.5V7.5" />
+              </svg>
+            </div>
+
+            <div className="space-y-2">
+              <h1 className="text-2xl font-black text-white tracking-tight">
+                Update Required
+              </h1>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                {updateManifest.releaseNotes}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-left space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-400">Installed version</span>
+                <span className="font-mono font-bold text-slate-200">
+                  build {getInstalledVersionCode()}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-400">Latest version</span>
+                <span className="font-mono font-bold text-amber-300">
+                  build {updateManifest.latestVersionCode}
+                  {updateManifest.latestVersionName ? ` · ${updateManifest.latestVersionName}` : ""}
+                </span>
+              </div>
+            </div>
+
+            {updateManifest.apkUrl ? (
+              <a
+                href={updateManifest.apkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full rounded-2xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-sm py-4 shadow-lg shadow-amber-500/20 transition-all active:scale-[0.98]"
+              >
+                ⬇️ Update App Now
+              </a>
+            ) : (
+              <div className="w-full rounded-2xl bg-white/10 text-slate-300 font-bold text-sm py-4">
+                Update link unavailable — please contact the host.
+              </div>
+            )}
+
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              The new APK installs over the current one automatically — no need to
+              uninstall first.
+            </p>
+          </div>
         </div>
       )}
     </div>
