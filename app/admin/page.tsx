@@ -4798,12 +4798,24 @@ function LiveLobbiesTab({
           </span>
         </span>
 
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search lobbies by title or mode…"
-          className="flex-1 bg-white border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 shadow-xs transition-colors"
-        />
+        <div className="relative flex-1 min-w-[200px]">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search lobbies by title or mode…"
+            className="w-full bg-white border border-slate-300 rounded-xl pl-4 pr-9 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 shadow-xs transition-colors"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Clear lobby search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 text-[10px] font-black flex items-center justify-center cursor-pointer"
+            >
+              ✕
+            </button>
+          )}
+        </div>
         <RefreshCircleButton
           onRefresh={loadEvents}
           loading={loading}
@@ -8522,41 +8534,14 @@ function AdminPageContent() {
     } catch {}
   }, []);
 
-  useEffect(() => {
-    (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        router.replace("/login?next=/admin");
-        return;
-      }
-      setUserEmail(user.email ?? null);
-      const { data: roleRows } = await supabase
-        .from("admin_roles")
-        .select("role")
-        .eq("user_id", user.id);
-      const roles = (roleRows || []).map((r: { role: string }) => r.role as UserRole);
-      setUserRoles(roles);
-      const { data: sessionData } = await supabase.auth.getSession();
-      setAdminToken(sessionData.session?.access_token || "");
-      setAuthLoading(false);
-
-      if (roles.includes("owner") || roles.includes("admin") || roles.includes("moderator") || roles.includes("finance")) {
-        // Honor a notification deep-link (?tab=...) so tapping an alert lands on
-        // the exact workflow; otherwise land on the Today's Ops snapshot.
-        const urlTab = new URLSearchParams(window.location.search).get("tab");
-        if (urlTab && TABS.some((t) => t.id === urlTab)) {
-          setActiveTab(urlTab as AdminTab);
-        } else {
-          // Land on the ops snapshot: it answers "what needs me now?" at a glance.
-          setActiveTab("dashboard");
-        }
-      }
-
-      // Fetch quick metrics (include kind & archived_at so tournaments aren't hidden by 3AM scrim cleanup)
-      const { data: evs } = await supabase
-        .from("events")
-        .select("id, kind, filled_slots, entry_fee_paise, status, starts_at, archived_at");
-      const { data: pays } = await supabase.from("payments").select("amount_paise, status");
+  const refreshOverviewMetrics = useCallback(async () => {
+    try {
+      const [{ data: evs }, { data: pays }] = await Promise.all([
+        supabase
+          .from("events")
+          .select("id, kind, filled_slots, entry_fee_paise, status, starts_at, archived_at"),
+        supabase.from("payments").select("amount_paise, status"),
+      ]);
 
       if (evs) {
         await syncAndRemoveCompletedLobbiesAfter3Am(evs);
@@ -8597,9 +8582,43 @@ function AdminPageContent() {
           pendingPayments: pending,
         });
       }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        router.replace("/login?next=/admin");
+        return;
+      }
+      setUserEmail(user.email ?? null);
+      const { data: roleRows } = await supabase
+        .from("admin_roles")
+        .select("role")
+        .eq("user_id", user.id);
+      const roles = (roleRows || []).map((r: { role: string }) => r.role as UserRole);
+      setUserRoles(roles);
+      const { data: sessionData } = await supabase.auth.getSession();
+      setAdminToken(sessionData.session?.access_token || "");
+      setAuthLoading(false);
+
+      if (roles.includes("owner") || roles.includes("admin") || roles.includes("moderator") || roles.includes("finance")) {
+        // Honor a notification deep-link (?tab=...) so tapping an alert lands on
+        // the exact workflow; otherwise land on the Today's Ops snapshot.
+        const urlTab = new URLSearchParams(window.location.search).get("tab");
+        if (urlTab && TABS.some((t) => t.id === urlTab)) {
+          setActiveTab(urlTab as AdminTab);
+        } else {
+          // Land on the ops snapshot: it answers "what needs me now?" at a glance.
+          setActiveTab("dashboard");
+        }
+      }
+
+      await refreshOverviewMetrics();
     })();
     return () => { if (toastTimer.current) clearTimeout(toastTimer.current); };
-  }, [router]);
+  }, [router, refreshOverviewMetrics]);
 
   // Notification deep-links: /admin?tab=<flow>&lobby=<eventId>
   // Tapping an alert in the unified bell routes here, so the admin lands on the
@@ -8894,8 +8913,18 @@ function AdminPageContent() {
             </div>
           </div>
 
-          {/* Quick Action Links + Unified Notification Center + 1-Tap Discord Hub */}
+          {/* Quick Action Links + Unified Notification Center + 1-Tap Discord Hub + Live Refresh */}
           <div className="flex items-center gap-2 sm:gap-3">
+            <RefreshCircleButton
+              onRefresh={async () => {
+                await Promise.all([refreshOverviewMetrics(), loadPendingPaymentNotifications()]);
+                setPaymentRefreshSignal((s) => s + 1);
+                router.refresh();
+              }}
+              tone="dark"
+              size="md"
+              title="Refresh admin overview metrics & alerts"
+            />
             <Link
               href="/comms"
               className="rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-xs font-black text-white px-2.5 sm:px-3 py-1.5 sm:py-2 transition-colors inline-flex items-center gap-1.5 shadow-xs"
@@ -9025,6 +9054,40 @@ function AdminPageContent() {
               </span>
             </div>
           )}
+
+          {/* ── 1-Tap Quick-Command Shortcuts Strip ── */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {(
+              [
+                { id: "generator" as AdminTab, icon: "⚡", label: "Bulk Create" },
+                { id: "lobbies" as AdminTab, icon: "🔑", label: "Drop IDP & Edits" },
+                { id: "payments" as AdminTab, icon: "💳", label: metrics.pendingPayments > 0 ? `Verify UTRs (${metrics.pendingPayments})` : "Verify UTRs" },
+                { id: "slots" as AdminTab, icon: "🔄", label: "Shift Squad" },
+                { id: "users_wallet" as AdminTab, icon: "💸", label: "Withdrawals & Users" },
+                { id: "points" as AdminTab, icon: "📊", label: "Points Table" },
+                { id: "comms" as AdminTab, icon: "🎙️", label: "Chat & Voice" },
+                { id: "tickets" as AdminTab, icon: "🎫", label: "Tickets" },
+              ] as const
+            )
+              .filter((q) => visibleTabs.some((t) => t.id === q.id))
+              .map((q) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setActiveTab(q.id)}
+                  className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-black transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 ${
+                    activeTab === q.id
+                      ? "bg-[#0A1128] text-[#FFB800] border-[#0A1128] shadow-xs"
+                      : q.id === "payments" && metrics.pendingPayments > 0
+                      ? "bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100"
+                      : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs"
+                  }`}
+                >
+                  <span>{q.icon}</span>
+                  <span>{q.label}</span>
+                </button>
+              ))}
+          </div>
 
           {/* ── Top Platform Metrics Banner (4 Modern Interactive Cards) ── */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">

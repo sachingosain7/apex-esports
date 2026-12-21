@@ -5,6 +5,7 @@ import { AISupportBot } from "@/components/AISupportBot";
 import { GlobalVoiceProvider } from "@/components/GlobalVoiceProvider";
 import { NativeAppShell } from "@/components/NativeAppShell";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
+import { ScrollToTopButton } from "@/components/ScrollToTopButton";
 import MotionLayer from "@/components/MotionLayer";
 
 /**
@@ -95,6 +96,7 @@ export default function RootLayout({
         <GlobalVoiceProvider>
           <NativeAppShell>{children}</NativeAppShell>
           <AISupportBot />
+          <ScrollToTopButton />
           <NetworkStatusBanner />
           <MotionLayer />
         </GlobalVoiceProvider>

@@ -710,8 +710,33 @@ export default function ProfilePage() {
       </header>
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-10 space-y-5">
+        {/* ── 1-Tap Section Quick-Jump Bar ── */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          {[
+            { id: "profile-identity", label: "🪪 Identity" },
+            { id: "profile-wallet", label: "💰 App Wallet" },
+            ...(userEmail ? [{ id: "profile-refer", label: "🤝 Refer & Earn" }] : []),
+            { id: "profile-bookings", label: "🎟️ Bookings & IDPs" },
+          ].map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() =>
+                document.getElementById(sec.id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-black transition-all active:scale-95 cursor-pointer ${
+                device.isNativeApp
+                  ? "border-white/15 bg-white/[0.06] hover:bg-white/15 text-slate-100"
+                  : "border-slate-300 bg-white hover:bg-slate-100 text-slate-800 shadow-2xs"
+              }`}
+            >
+              {sec.label}
+            </button>
+          ))}
+        </div>
+
         {/* ── Gamer Identity Card & Inline Profile Editor ── */}
-        <section className="rounded-3xl border border-amber-400/30 bg-gradient-to-br from-[#0F1B3B] via-[#0B142C] to-[#080E21] text-white p-4 sm:p-6 shadow-xl space-y-4">
+        <section id="profile-identity" className="scroll-mt-20 rounded-3xl border border-amber-400/30 bg-gradient-to-br from-[#0F1B3B] via-[#0B142C] to-[#080E21] text-white p-4 sm:p-6 shadow-xl space-y-4">
           <div className="flex items-center gap-3.5 min-w-0 w-full">
             <div className="w-14 h-14 rounded-2xl bg-[#FFB800] text-slate-950 text-3xl flex items-center justify-center shadow-lg shrink-0">
               {profile.avatarEmoji || "🦅"}
@@ -967,16 +992,24 @@ export default function ProfilePage() {
         </div>
 
         {/* ── Live App Wallet, Cashfree Recharge, Refunds & Partial Withdrawals ── */}
-        <AppWalletPanel
-          userId={authUserId}
-          email={userEmail}
-          whatsapp={profile.whatsapp}
-          teamName={profile.squadName}
-          isDark={device.isNativeApp}
-        />
+        <div id="profile-wallet" className="scroll-mt-20">
+          <AppWalletPanel
+            userId={authUserId}
+            email={userEmail}
+            whatsapp={profile.whatsapp}
+            teamName={profile.squadName}
+            isDark={device.isNativeApp}
+          />
+        </div>
 
         {/* ── Refer & Earn: invite link + non-withdrawable bonus credit ── */}
-        {userEmail && <ReferEarnPanel />}
+        {userEmail && (
+          <div id="profile-refer" className="scroll-mt-20">
+            <ReferEarnPanel />
+          </div>
+        )}
+
+        <div id="profile-bookings" className="scroll-mt-20" />
 
         {err && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-600 font-bold flex items-center justify-between gap-3">

@@ -644,12 +644,24 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
 
         {/* Search input for large tournaments */}
         {activeTab !== "poster" && overallStandings.length > 5 && (
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search squad name in standings…"
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-indigo-600 transition-colors shadow-2xs"
-          />
+          <div className="relative">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search squad name in standings…"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-3.5 pr-8 py-2 text-xs text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-indigo-600 transition-colors shadow-2xs"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear squad search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 text-[10px] font-black flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+            )}
+          </div>
         )}
 
         {/* ── VIEW 1: OVERALL STANDINGS ── */}

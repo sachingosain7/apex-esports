@@ -579,6 +579,20 @@ export function NativeHomeView({
           <span>Voice Lounge</span>
         </Link>
         <Link
+          href="/profile#profile-wallet"
+          className="shrink-0 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-2 text-[11px] font-black text-amber-200 flex items-center gap-1.5 active:scale-95"
+        >
+          <span>💰</span>
+          <span>Wallet</span>
+        </Link>
+        <Link
+          href="/leaderboard"
+          className="shrink-0 rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 text-[11px] font-bold text-slate-200 flex items-center gap-1.5 active:scale-95"
+        >
+          <span>🏆</span>
+          <span>Rankings</span>
+        </Link>
+        <Link
           href="/how-it-works"
           className="shrink-0 rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 text-[11px] font-bold text-slate-200 flex items-center gap-1.5 active:scale-95"
         >
@@ -639,8 +653,19 @@ export function NativeHomeView({
               placeholder="Search lobby or map…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-[#060B19] pl-8 pr-2.5 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFB800]"
+              className="w-full rounded-xl border border-white/15 bg-[#060B19] pl-8 pr-8 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#FFB800]"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                title="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white/15 hover:bg-white/25 text-slate-200 text-[10px] font-black flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+            )}
           </div>
 
           <select

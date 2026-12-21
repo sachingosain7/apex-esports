@@ -1603,6 +1603,22 @@ export default function Home() {
                     <span>Find My Room (UTR Search)</span>
                   </button>
                   <Link
+                    href="/profile#profile-wallet"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 hover:text-white transition-colors"
+                  >
+                    <span className="text-base">💰</span>
+                    <span>App Wallet, Recharge &amp; Withdraw</span>
+                  </Link>
+                  <Link
+                    href="/results"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
+                  >
+                    <span className="text-base">📊</span>
+                    <span>Points Tables &amp; Match Results</span>
+                  </Link>
+                  <Link
                     href="/profile"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-slate-200 transition-colors"
@@ -2008,8 +2024,19 @@ export default function Home() {
                     placeholder="Search lobby, map, time…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 outline-none focus:border-blue-600 transition-colors shadow-sm min-w-0"
+                    className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs sm:text-sm text-slate-900 outline-none focus:border-blue-600 transition-colors shadow-sm min-w-0"
                   />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch("")}
+                      aria-label="Clear search"
+                      title="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 hover:text-slate-900 text-[10px] font-black flex items-center justify-center cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
 
                 <select

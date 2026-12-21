@@ -494,13 +494,25 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
       {subTab === "users" && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="🔍 Search by Player ID (UPR-...), @Username, Gmail, WhatsApp, Squad, or UID…"
-              className="w-full sm:max-w-md rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-900 outline-none focus:bg-white focus:border-indigo-600"
-            />
+            <div className="relative w-full sm:max-w-md">
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="🔍 Search by Player ID (UPR-...), @Username, Gmail, WhatsApp, Squad, or UID…"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 pl-3.5 pr-8 py-2 text-xs font-semibold text-slate-900 outline-none focus:bg-white focus:border-indigo-600"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Clear player search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 text-[10px] font-black flex items-center justify-center cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
             <span className="text-xs font-bold text-slate-500">
               Showing {filteredUsers.length} of {users.length} accounts
             </span>

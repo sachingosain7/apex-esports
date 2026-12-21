@@ -13,6 +13,7 @@ import {
   loadSyncedPlayerProfile,
 } from "@/lib/playerProfile";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 import { useGlobalVoice } from "@/components/GlobalVoiceProvider";
 import { runBackHandlers } from "@/lib/nativeBack";
 import {
@@ -379,13 +380,23 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
                     <p className="text-[10px] font-bold text-[#FFB800] truncate">Official Android App</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white/10 text-slate-300 hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
-                >
-                  ✕
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <RefreshCircleButton
+                    onRefresh={() => {
+                      router.refresh();
+                      setDrawerOpen(false);
+                    }}
+                    tone="dark"
+                    title="Refresh screen data"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    className="w-8 h-8 rounded-full bg-white/10 text-slate-300 hover:text-white flex items-center justify-center font-bold cursor-pointer shrink-0"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
 
               {/* Player Identity Card + Edit Profile CTA */}
@@ -462,6 +473,9 @@ export function NativeAppShell({ children }: { children: React.ReactNode }) {
                 {[
                   { href: "/", icon: "🎮", label: "Arena & Open Lobbies" },
                   { href: "/my-tournaments", icon: "🔑", label: "My Matches & 3-Match IDP" },
+                  { href: "/profile#profile-wallet", icon: "💰", label: "App Wallet, Recharge & Withdraw" },
+                  { href: "/results", icon: "📊", label: "Points Table & Match Results" },
+                  { href: "/leaderboard", icon: "🏆", label: "Player & Squad Leaderboard" },
                   { href: "/comms", icon: "🎙️", label: "Discord Chat & Voice" },
                   { href: "/profile", icon: "👤", label: "Gamer Profile & Bookings" },
                 ].map((item) => (
