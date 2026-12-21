@@ -335,6 +335,43 @@ function Toast({ message, type }: { message: string; type: "success" | "error" }
   );
 }
 
+async function postAdminIdpDispatch(payload: {
+  eventId: string;
+  whatsappGroupLink?: string | null;
+  roomIdOverride?: string | null;
+  roomPasswordOverride?: string | null;
+}) {
+  const getFreshToken = async (forceRefresh = false): Promise<string> => {
+    if (!forceRefresh) {
+      const { data: sess } = await supabase.auth.getSession();
+      if (sess.session?.access_token) return sess.session.access_token;
+    }
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    return refreshed.session?.access_token || "";
+  };
+
+  const sendOnce = async (token: string) =>
+    fetch("/api/email/send-idp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+
+  let token = await getFreshToken(false);
+  let res = await sendOnce(token);
+  if (res.status === 401) {
+    token = await getFreshToken(true);
+    if (token) {
+      res = await sendOnce(token);
+    }
+  }
+  const data = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, data };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Modal: Broadcast WhatsApp Notice Generator
 // ─────────────────────────────────────────────────────────────────────────────
@@ -364,26 +401,16 @@ function BroadcastModal({
     setSendingIdpEmail(true);
     setEmailBroadcastResult(null);
     try {
-      const { data: sess } = await supabase.auth.getSession();
-      const token = sess.session?.access_token || "";
-      const res = await fetch("/api/email/send-idp", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          eventId: event.id,
-          whatsappGroupLink: event.whatsapp_group_link,
-        }),
+      const { ok, data } = await postAdminIdpDispatch({
+        eventId: event.id,
+        whatsappGroupLink: event.whatsapp_group_link,
       });
-      const data = await res.json();
-      if (data.success) {
+      if (ok && data?.success) {
         setEmailBroadcastResult(data);
         window.dispatchEvent(new Event("apex-notifications-refresh"));
         showToast(data.message || "IDP notifications processed!", "success");
       } else {
-        showToast(data.message || "Failed to dispatch emails.", "error");
+        showToast(data?.message || "Failed to dispatch emails.", "error");
       }
     } catch {
       showToast("Network error contacting email service.", "error");
@@ -4362,25 +4389,16 @@ function LiveLobbiesTab({
         Boolean(draft.room_id && draft.room_id.trim().length > 0 && !draft.room_id.toUpperCase().includes("PENDING"));
 
       let toastMessage = "Lobby details & credentials saved successfully!";
+      let toastType: "success" | "error" = "success";
       if (hasRealIdp) {
         try {
-          const { data: sess } = await supabase.auth.getSession();
-          const token = sess.session?.access_token || "";
-          const dispatchRes = await fetch("/api/email/send-idp", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({
-              eventId: id,
-              whatsappGroupLink: draft.whatsapp_group_link || null,
-              roomIdOverride: draft.room_id || null,
-              roomPasswordOverride: draft.room_password || null,
-            }),
+          const { ok, data: dispatchJson } = await postAdminIdpDispatch({
+            eventId: id,
+            whatsappGroupLink: draft.whatsapp_group_link || null,
+            roomIdOverride: draft.room_id || null,
+            roomPasswordOverride: draft.room_password || null,
           });
-          const dispatchJson = await dispatchRes.json().catch(() => null);
-          if (dispatchRes.ok && dispatchJson?.success) {
+          if (ok && dispatchJson?.success) {
             setIdpPushFeedback((prev) => ({
               ...prev,
               [id]: {
@@ -4395,6 +4413,9 @@ function LiveLobbiesTab({
             if (dispatchJson.message) {
               toastMessage = dispatchJson.message;
             }
+          } else if (dispatchJson?.message) {
+            toastMessage = `Lobby saved, but IDP push alert returned: ${dispatchJson.message} (Press Ctrl+R and click Push Updates again).`;
+            toastType = "error";
           }
         } catch {
           // Non-fatal: lobby details already saved
@@ -4402,7 +4423,7 @@ function LiveLobbiesTab({
       }
 
       window.dispatchEvent(new Event("apex-notifications-refresh"));
-      showToast(toastMessage, "success");
+      showToast(toastMessage, toastType);
       await loadEvents();
     } catch (err: unknown) {
       showToast((err as Error).message || "Save failed", "error");
