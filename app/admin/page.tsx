@@ -39,14 +39,13 @@ import { resolveGeminiKey, ACTIVE_GEMINI_API_KEY } from "@/lib/gemini";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { buildGroupShareText, openWhatsAppShare, shareContent } from "@/lib/share";
 import { RefreshCircleButton } from "@/components/RefreshCircleButton";
-import { AdminSocialAgentTab } from "@/components/AdminSocialAgentTab";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
 // ─────────────────────────────────────────────────────────────────────────────
 
 type UserRole = "owner" | "admin" | "moderator" | "finance";
-type AdminTab = "dashboard" | "generator" | "lobbies" | "slots" | "payments" | "users_wallet" | "points" | "comms" | "social" | "tickets" | "payouts" | "analytics" | "roles" | "settings";
+type AdminTab = "dashboard" | "generator" | "lobbies" | "slots" | "payments" | "users_wallet" | "points" | "comms" | "tickets" | "payouts" | "analytics" | "roles" | "settings";
 
 type EventAdmin = {
   id: string;
@@ -133,7 +132,6 @@ const TABS: { id: AdminTab; label: string; icon: string; roles: UserRole[] }[] =
   { id: "users_wallet", label: "Users, Wallet & Bans", icon: "👥", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "points", label: "Points Table & Results", icon: "📊", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "comms", label: "Match Chat & Voice", icon: "🎙️", roles: ["owner", "admin", "moderator"] },
-  { id: "social", label: "Social AI (IG & YT)", icon: "📱", roles: ["owner", "admin"] },
   { id: "tickets", label: "Disputes & Tickets", icon: "🎫", roles: ["owner", "admin", "moderator"] },
   { id: "payouts", label: "Prize Payouts", icon: "💰", roles: ["owner", "admin", "finance"] },
   { id: "analytics", label: "Analytics", icon: "📈", roles: ["owner", "admin", "finance"] },
@@ -8768,8 +8766,6 @@ function AdminPageContent() {
             initialSubTab={commsDefaultSubTab}
           />
         );
-      case "social":
-        return <AdminSocialAgentTab showToast={showToast} />;
       case "tickets": return <AdminTicketsTab adminToken={adminToken} showToast={showToast} />;
       case "payouts": return <AdminPayoutsPanel adminToken={adminToken} showToast={showToast} />;
       case "analytics": return <AdminAnalyticsTab adminToken={adminToken} />;
@@ -9081,7 +9077,6 @@ function AdminPageContent() {
                 { id: "users_wallet" as AdminTab, icon: "💸", label: "Withdrawals & Users" },
                 { id: "points" as AdminTab, icon: "📊", label: "Points Table" },
                 { id: "comms" as AdminTab, icon: "🎙️", label: "Chat & Voice" },
-                { id: "social" as AdminTab, icon: "📱", label: "Social AI (IG/YT)" },
                 { id: "tickets" as AdminTab, icon: "🎫", label: "Tickets" },
               ] as const
             )
