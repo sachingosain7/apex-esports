@@ -56,6 +56,8 @@ export interface LobbyCommsHubProps {
   embedded?: boolean;
   onClose?: () => void;
   defaultTab?: "general" | "private" | "voice";
+  initialPrivateRegId?: string | null;
+  onTabChange?: (tab: "general" | "private" | "voice") => void;
   onIncomingCallNotify?: (req: VoiceCallRequest) => void;
 }
 
@@ -81,6 +83,8 @@ export function LobbyCommsHub({
   embedded = false,
   onClose,
   defaultTab = "general",
+  initialPrivateRegId = null,
+  onTabChange,
   onIncomingCallNotify,
 }: LobbyCommsHubProps) {
   const device = useDeviceProfile();
@@ -113,6 +117,14 @@ export function LobbyCommsHub({
   useEffect(() => {
     setActiveTab(defaultTab);
   }, [defaultTab]);
+
+  const switchChannelTab = useCallback(
+    (next: "general" | "private" | "voice") => {
+      setActiveTab(next);
+      onTabChange?.(next);
+    },
+    [onTabChange]
+  );
 
   // Chat & Media State
   const [messages, setMessages] = useState<LobbyMessage[]>([]);
@@ -191,6 +203,13 @@ export function LobbyCommsHub({
   useEffect(() => {
     voiceRequestsRef.current = voiceRequests;
   }, [voiceRequests]);
+
+  useEffect(() => {
+    if (isAdmin && initialPrivateRegId) {
+      setSelectedPrivateSquadId(initialPrivateRegId);
+      setActiveTab("private");
+    }
+  }, [isAdmin, initialPrivateRegId]);
 
   useEffect(() => {
     if (isAdmin && !selectedPrivateSquadId && verifiedSquads.length > 0) {
@@ -802,7 +821,7 @@ export function LobbyCommsHub({
 
   // Reusable Discord Channels Sidebar Content (used in desktop column AND mobile slide-over drawer)
   const renderDiscordSidebarContent = () => (
-    <div className="flex h-full bg-[#2B2D31] text-slate-200 select-none">
+    <div className="flex w-full h-full bg-[#2B2D31] text-slate-200 select-none">
       {/* Leftmost Discord Server Rail (if multiple lobbies passed) */}
       {servers && servers.length > 0 && onSelectServer && (
         <div className="w-[62px] bg-[#1E1F22] py-3 flex flex-col items-center gap-2.5 overflow-y-auto no-scrollbar border-r border-black/30 shrink-0">
@@ -876,7 +895,7 @@ export function LobbyCommsHub({
             <button
               type="button"
               onClick={() => {
-                setActiveTab("general");
+                switchChannelTab("general");
                 setMobileDrawerOpen(false);
               }}
               className={`w-full px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
@@ -899,7 +918,7 @@ export function LobbyCommsHub({
             <button
               type="button"
               onClick={() => {
-                setActiveTab("private");
+                switchChannelTab("private");
                 setMobileDrawerOpen(false);
               }}
               className={`w-full px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
@@ -929,7 +948,7 @@ export function LobbyCommsHub({
             <button
               type="button"
               onClick={() => {
-                setActiveTab("voice");
+                switchChannelTab("voice");
                 setMobileDrawerOpen(false);
               }}
               className={`w-full px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
@@ -977,6 +996,57 @@ export function LobbyCommsHub({
               </div>
             )}
           </div>
+
+          {/* Admin: Direct Captain Personal Private Chat List inside Sidebar */}
+          {isAdmin && (
+            <div className="space-y-1 pt-1 border-t border-white/10">
+              <p className="px-2 pt-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                Captain Private Chats ({adminPrivateThreads.length})
+              </p>
+              {adminPrivateThreads.length === 0 ? (
+                <p className="px-2 py-1 text-[11px] text-slate-500">
+                  No verified captains in this lobby yet.
+                </p>
+              ) : (
+                <div className="space-y-0.5 max-h-48 overflow-y-auto no-scrollbar">
+                  {adminPrivateThreads.map((sq) => {
+                    const isSel = activeTab === "private" && selectedPrivateSquadId === sq.registration_id;
+                    const unread = unreadPrivateMap[sq.registration_id] || 0;
+                    return (
+                      <button
+                        key={`side-dm-${sq.registration_id}`}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPrivateSquadId(sq.registration_id);
+                          setUnreadPrivateMap((prev) => ({ ...prev, [sq.registration_id]: 0 }));
+                          switchChannelTab("private");
+                          setMobileDrawerOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          isSel
+                            ? "bg-[#5865F2] text-white"
+                            : "text-slate-300 hover:bg-[#35373C] hover:text-white"
+                        }`}
+                      >
+                        <span className="truncate flex items-center gap-1.5">
+                          <span className="text-[10px]">👤</span>
+                          <span className="truncate">
+                            {sq.slot_number ? `#${sq.slot_number} ` : ""}
+                            {sq.team_name}
+                          </span>
+                        </span>
+                        {unread > 0 && (
+                          <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black shrink-0">
+                            {unread}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Classic Discord Bottom User Control Strip */}
@@ -1133,31 +1203,38 @@ export function LobbyCommsHub({
             </div>
           </div>
 
-          {/* Mobile Quick Channel Tabs (Zero Hunting Required!) */}
-          <div className="grid grid-cols-3 gap-1.5 mt-2.5 md:hidden bg-[#1E1F22] p-1 rounded-xl">
+          {/* Always-Visible Channel Menu Tabs (Desktop, Tablet & Mobile — never hidden!) */}
+          <div className="grid grid-cols-3 gap-1.5 mt-2.5 bg-[#1E1F22] p-1 rounded-xl">
             <button
               type="button"
-              onClick={() => setActiveTab("general")}
-              className={`py-2 px-1.5 rounded-lg text-[11px] font-black cursor-pointer truncate ${
-                activeTab === "general" ? "bg-[#5865F2] text-white" : "text-slate-300"
+              onClick={() => switchChannelTab("general")}
+              className={`py-2 px-2 rounded-lg text-[11px] font-black cursor-pointer truncate transition-colors ${
+                activeTab === "general"
+                  ? "bg-[#5865F2] text-white shadow-xs"
+                  : "text-slate-300 hover:text-white hover:bg-white/5"
               }`}
             >
-              # General{unreadGeneral > 0 ? ` (${unreadGeneral})` : ""}
+              # General Chat{unreadGeneral > 0 ? ` (${unreadGeneral})` : ""}
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("private")}
-              className={`py-2 px-1.5 rounded-lg text-[11px] font-black cursor-pointer truncate ${
-                activeTab === "private" ? "bg-[#5865F2] text-white" : "text-slate-300"
+              onClick={() => switchChannelTab("private")}
+              className={`py-2 px-2 rounded-lg text-[11px] font-black cursor-pointer truncate transition-colors ${
+                activeTab === "private"
+                  ? "bg-[#5865F2] text-white shadow-xs"
+                  : "text-slate-300 hover:text-white hover:bg-white/5"
               }`}
             >
-              🔒 Host DM{totalPrivateUnread > 0 ? ` (${totalPrivateUnread})` : ""}
+              🔒 {isAdmin ? `Captain DMs (${adminPrivateThreads.length})` : "Host Private DM"}
+              {totalPrivateUnread > 0 ? ` • ${totalPrivateUnread}` : ""}
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("voice")}
-              className={`py-2 px-1.5 rounded-lg text-[11px] font-black cursor-pointer truncate ${
-                activeTab === "voice" ? "bg-[#23A55A] text-white" : "text-slate-300"
+              onClick={() => switchChannelTab("voice")}
+              className={`py-2 px-2 rounded-lg text-[11px] font-black cursor-pointer truncate transition-colors ${
+                activeTab === "voice"
+                  ? "bg-[#23A55A] text-white shadow-xs"
+                  : "text-slate-300 hover:text-white hover:bg-white/5"
               }`}
             >
               🔊 Voice ({sortedPeers.length})

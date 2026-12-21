@@ -34,6 +34,12 @@ export function AdminCommsTab({
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [verifiedSquads, setVerifiedSquads] = useState<VerifiedSquadSummary[]>([]);
   const [loadingSquads, setLoadingSquads] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState<"general" | "private" | "voice">(initialSubTab);
+  const [selectedCaptainRegId, setSelectedCaptainRegId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveSubTab(initialSubTab);
+  }, [initialSubTab]);
 
   // Respect updates to initialEventId if admin clicked a notification or lobby shortcut
   useEffect(() => {
@@ -183,7 +189,10 @@ export function AdminCommsTab({
               <button
                 key={ev.id}
                 type="button"
-                onClick={() => setSelectedEventId(ev.id)}
+                onClick={() => {
+                  setSelectedEventId(ev.id);
+                  setSelectedCaptainRegId(null);
+                }}
                 className={`px-3.5 py-2.5 rounded-xl border text-left transition-all shrink-0 cursor-pointer min-w-[175px] ${
                   isSel
                     ? "bg-[#0A1128] text-white border-[#FFB800] ring-2 ring-[#FFB800]/30 shadow-sm"
@@ -220,6 +229,86 @@ export function AdminCommsTab({
             );
           })}
         </div>
+        {/* Per-Lobby Quick Menu: General Chat / All Captains Private Chat / Voice Channel */}
+        {activeEvent && (
+          <div className="pt-2 border-t border-slate-100 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab("general")}
+                  className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition-all ${
+                    activeSubTab === "general"
+                      ? "bg-[#5865F2] text-white shadow-xs"
+                      : "bg-slate-100 hover:bg-slate-200 text-slate-800"
+                  }`}
+                >
+                  💬 # General Chat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSubTab("private");
+                    if (!selectedCaptainRegId && verifiedSquads[0]) {
+                      setSelectedCaptainRegId(verifiedSquads[0].registration_id);
+                    }
+                  }}
+                  className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition-all ${
+                    activeSubTab === "private"
+                      ? "bg-[#5865F2] text-white shadow-xs"
+                      : "bg-slate-100 hover:bg-slate-200 text-slate-800"
+                  }`}
+                >
+                  🔒 Captains Private Chat ({verifiedSquads.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab("voice")}
+                  className={`px-3 py-2 rounded-xl text-xs font-black cursor-pointer transition-all ${
+                    activeSubTab === "voice"
+                      ? "bg-[#23A55A] text-white shadow-xs"
+                      : "bg-slate-100 hover:bg-slate-200 text-slate-800"
+                  }`}
+                >
+                  🔊 Voice Channel
+                </button>
+              </div>
+              <span className="text-[11px] font-bold text-slate-500">
+                Active Lobby: <strong className="text-slate-900">{activeEvent.title}</strong>
+              </span>
+            </div>
+
+            {/* Individual Captains Quick Personal DM Selector */}
+            {verifiedSquads.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0 pr-1">
+                  Captains DM:
+                </span>
+                {verifiedSquads.map((sq) => {
+                  const isCapSel = activeSubTab === "private" && selectedCaptainRegId === sq.registration_id;
+                  return (
+                    <button
+                      key={`cap-pill-${sq.registration_id}`}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCaptainRegId(sq.registration_id);
+                        setActiveSubTab("private");
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer transition-colors border ${
+                        isCapSel
+                          ? "bg-[#5865F2] text-white border-[#5865F2]"
+                          : "bg-slate-50 hover:bg-indigo-50 text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      👤 {sq.slot_number ? `#${sq.slot_number} ` : ""}
+                      {sq.team_name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ── Embedded Comms & Voice Hub for Selected Lobby ── */}
@@ -241,9 +330,14 @@ export function AdminCommsTab({
               title: ev.title,
               status: ev.status,
             }))}
-            onSelectServer={(id) => setSelectedEventId(id)}
+            onSelectServer={(id) => {
+              setSelectedEventId(id);
+              setSelectedCaptainRegId(null);
+            }}
             embedded={true}
-            defaultTab={initialSubTab}
+            defaultTab={activeSubTab}
+            initialPrivateRegId={selectedCaptainRegId}
+            onTabChange={setActiveSubTab}
           />
         </div>
       )}
