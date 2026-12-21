@@ -58,29 +58,66 @@ export function resolveWalletKey(params: {
   return null;
 }
 
+export async function computeApprovedWithdrawnPaise(
+  sb: NonNullable<ReturnType<typeof getAdminSupabase>>,
+  walletKey: string
+): Promise<number> {
+  const { data: approvedRows } = await sb
+    .from("withdrawal_requests")
+    .select("amount_paise")
+    .eq("wallet_key", walletKey)
+    .in("status", ["approved", "paid"]);
+
+  return (approvedRows || []).reduce(
+    (sum, row) => sum + Math.max(0, Number(row.amount_paise) || 0),
+    0
+  );
+}
+
+/**
+ * Keeps user_wallets.total_withdrawn_paise aligned strictly with withdrawals
+ * approved/paid by an admin (excluding pending holds and rejected requests).
+ */
+export async function syncWalletApprovedWithdrawnTotal(
+  sb: NonNullable<ReturnType<typeof getAdminSupabase>>,
+  walletKey: string
+): Promise<number> {
+  const approvedTotal = await computeApprovedWithdrawnPaise(sb, walletKey);
+  try {
+    await sb
+      .from("user_wallets")
+      .update({
+        total_withdrawn_paise: approvedTotal,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("wallet_key", walletKey);
+  } catch {
+    // non-fatal: getWalletSnapshot always computes approved total directly
+  }
+  return approvedTotal;
+}
+
 export async function getWalletSnapshot(walletKey: string) {
   const sb = getAdminSupabase();
   if (!sb) throw new Error("Supabase not configured");
 
-  const { data: wallet } = await sb
-    .from("user_wallets")
-    .select("*")
-    .eq("wallet_key", walletKey)
-    .maybeSingle();
-
-  const { data: transactions } = await sb
-    .from("wallet_transactions")
-    .select("*")
-    .eq("wallet_key", walletKey)
-    .order("created_at", { ascending: false })
-    .limit(40);
-
-  const { data: withdrawals } = await sb
-    .from("withdrawal_requests")
-    .select("*")
-    .eq("wallet_key", walletKey)
-    .order("created_at", { ascending: false })
-    .limit(20);
+  const [{ data: wallet }, { data: transactions }, { data: withdrawals }, approvedWithdrawnPaise] =
+    await Promise.all([
+      sb.from("user_wallets").select("*").eq("wallet_key", walletKey).maybeSingle(),
+      sb
+        .from("wallet_transactions")
+        .select("*")
+        .eq("wallet_key", walletKey)
+        .order("created_at", { ascending: false })
+        .limit(40),
+      sb
+        .from("withdrawal_requests")
+        .select("*")
+        .eq("wallet_key", walletKey)
+        .order("created_at", { ascending: false })
+        .limit(20),
+      computeApprovedWithdrawnPaise(sb, walletKey),
+    ]);
 
   let rechargeRequests: unknown[] = [];
   try {
@@ -97,7 +134,7 @@ export async function getWalletSnapshot(walletKey: string) {
     walletKey,
     balancePaise: wallet?.balance_paise ?? 0,
     totalRechargedPaise: wallet?.total_recharged_paise ?? 0,
-    totalWithdrawnPaise: wallet?.total_withdrawn_paise ?? 0,
+    totalWithdrawnPaise: approvedWithdrawnPaise,
     transactions: transactions || [],
     withdrawals: withdrawals || [],
     rechargeRequests,
@@ -224,8 +261,8 @@ async function mutateUserWalletLegacy(params: {
     total_recharged_paise:
       (existingWallet?.total_recharged_paise ?? 0) +
       ((kind === "recharge" || kind === "admin_credit") && deltaPaise > 0 ? deltaPaise : 0),
-    total_withdrawn_paise:
-      (existingWallet?.total_withdrawn_paise ?? 0) + (kind === "withdrawal_debit" && deltaPaise < 0 ? Math.abs(deltaPaise) : 0),
+    // Total withdrawn is tracked strictly from admin-approved withdrawals, never pending holds.
+    total_withdrawn_paise: existingWallet?.total_withdrawn_paise ?? 0,
     updated_at: new Date().toISOString(),
   };
 

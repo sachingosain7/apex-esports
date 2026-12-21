@@ -81,9 +81,7 @@ BEGIN
   IF p_kind IN ('recharge', 'admin_credit') AND COALESCE(p_delta_paise, 0) > 0 THEN
     v_recharge := COALESCE(p_delta_paise, 0);
   END IF;
-  IF p_kind = 'withdrawal_debit' AND COALESCE(p_delta_paise, 0) < 0 THEN
-    v_withdraw := abs(COALESCE(p_delta_paise, 0));
-  END IF;
+  -- total_withdrawn_paise is synced strictly upon admin payout approval (not on pending debit holds).
 
   UPDATE user_wallets
   SET balance_paise          = v_next,

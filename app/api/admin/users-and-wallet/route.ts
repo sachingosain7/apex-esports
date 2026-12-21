@@ -5,6 +5,7 @@ import {
   getServiceRoleSupabase,
   mutateUserWallet,
   resolveWalletKey,
+  syncWalletApprovedWithdrawnTotal,
 } from "@/lib/cashfreeServer";
 import { formatPlayerId, formatPlayerUsername } from "@/lib/playerId";
 import { recordAdminAction } from "@/lib/auditLog";
@@ -526,6 +527,9 @@ export async function POST(req: NextRequest) {
           processed_at: new Date().toISOString(),
         })
         .eq("id", withdrawalId);
+
+      // Ensure user_wallets.total_withdrawn_paise reflects ONLY admin-approved withdrawals.
+      await syncWalletApprovedWithdrawnTotal(sb, wReq.wallet_key);
 
       await recordAdminAction({
         sb,

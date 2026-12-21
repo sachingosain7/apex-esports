@@ -5,6 +5,7 @@ import {
   getWalletSnapshot,
   mutateUserWallet,
   resolveWalletKey,
+  syncWalletApprovedWithdrawnTotal,
 } from "@/lib/cashfreeServer";
 import { formatPlayerId } from "@/lib/playerId";
 import { enforceRateLimit } from "@/lib/rateLimit";
@@ -173,9 +174,11 @@ export async function POST(req: NextRequest) {
           kind: "refund_credit",
           note: "Rollback failed withdrawal submission",
         });
+        await syncWalletApprovedWithdrawnTotal(sb, walletKey);
         throw insErr;
       }
 
+      await syncWalletApprovedWithdrawnTotal(sb, walletKey);
       const snap = await getWalletSnapshot(walletKey);
       return NextResponse.json({
         success: true,

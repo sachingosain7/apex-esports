@@ -311,6 +311,8 @@ export function AppWalletPanel({
       }
 
       setBalancePaise(Number(data.balancePaise) || 0);
+      setTotalRechargedPaise(Number(data.totalRechargedPaise) || 0);
+      setTotalWithdrawnPaise(Number(data.totalWithdrawnPaise) || 0);
       setTransactions(Array.isArray(data.transactions) ? data.transactions : []);
       setWithdrawals(Array.isArray(data.withdrawals) ? data.withdrawals : []);
       setWithdrawAmount("");
@@ -459,8 +461,12 @@ export function AppWalletPanel({
             <span className={isDark ? "text-slate-400" : "text-slate-600"}>
               Total Added: <strong className={isDark ? "text-white" : "text-slate-900"}>{fmtINR(totalRechargedPaise)}</strong>
             </span>
-            <span className={isDark ? "text-slate-400" : "text-slate-600"}>
-              Withdrawn: <strong className={isDark ? "text-white" : "text-slate-900"}>{fmtINR(totalWithdrawnPaise)}</strong>
+            <span
+              className={isDark ? "text-slate-400" : "text-slate-600"}
+              title="Only counts withdrawals approved & paid by Admin"
+            >
+              Withdrawn (Approved):{" "}
+              <strong className={isDark ? "text-white" : "text-slate-900"}>{fmtINR(totalWithdrawnPaise)}</strong>
             </span>
             {withdrawals.filter((w) => w.status === "pending").length > 0 && (
               <span className="rounded-full bg-amber-500/20 border border-amber-500/40 px-2 py-0.5 text-[10px] font-black text-amber-500">
