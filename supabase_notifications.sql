@@ -61,6 +61,24 @@ ALTER TABLE public.notifications
   ADD COLUMN IF NOT EXISTS read_at         timestamptz,
   ADD COLUMN IF NOT EXISTS created_at      timestamptz NOT NULL DEFAULT now();
 
+-- Drop NOT NULL from any legacy columns (e.g., user_id, message, type) if `notifications`
+-- already existed from an older schema so admin/guest rows never fail on missing legacy columns.
+DO $$
+DECLARE
+  col record;
+BEGIN
+  FOR col IN
+    SELECT column_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'notifications'
+      AND is_nullable = 'NO'
+      AND column_name NOT IN ('id','audience','category','kind','title','priority','requires_action','meta','created_at')
+  LOOP
+    EXECUTE format('ALTER TABLE public.notifications ALTER COLUMN %I DROP NOT NULL', col.column_name);
+  END LOOP;
+END $$;
+
 CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON public.notifications (recipient_key, created_at DESC);
 CREATE INDEX IF NOT EXISTS notifications_audience_idx  ON public.notifications (audience, created_at DESC);
 CREATE INDEX IF NOT EXISTS notifications_unread_idx    ON public.notifications (recipient_key) WHERE read_at IS NULL;
@@ -120,6 +138,9 @@ BEGIN
     coalesce(p_meta, '{}'::jsonb), p_dedupe_key
   )
   ON CONFLICT DO NOTHING;
+EXCEPTION WHEN OTHERS THEN
+  -- Never let a non-critical bell notification abort a real payment, UTR, or registration.
+  RAISE WARNING 'notif_push skipped (%): %', SQLSTATE, SQLERRM;
 END;
 $$;
 

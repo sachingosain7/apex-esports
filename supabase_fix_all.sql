@@ -1040,7 +1040,7 @@ BEGIN
 
   GET DIAGNOSTICS v_count = ROW_COUNT;
 
-  -- Recompute filled_slots across events
+  -- Recompute filled_slots across active events (WHERE required for pg_safeupdate)
   UPDATE events e
   SET filled_slots = (
     SELECT COUNT(*)::int
@@ -1052,7 +1052,8 @@ BEGIN
         r.status::text = 'confirmed'
         OR EXISTS (SELECT 1 FROM payments p WHERE p.order_id = r.order_id AND p.status::text != 'rejected')
       )
-  );
+  )
+  WHERE e.archived_at IS NULL;
 
   RETURN v_count;
 END;
