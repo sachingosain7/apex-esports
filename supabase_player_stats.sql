@@ -206,7 +206,7 @@ WITH my_events AS (
   FROM public.registrations r
   WHERE uprising_player_key(r.team_name) = p_player_key
     AND r.event_id IS NOT NULL
-    AND coalesce(r.status, '') NOT IN ('cancelled', 'rejected')
+    AND coalesce(r.status::text, '') NOT IN ('cancelled', 'rejected')
 ),
 ev_matches AS (
   SELECT
