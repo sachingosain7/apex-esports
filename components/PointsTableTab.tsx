@@ -602,6 +602,26 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
       } catch {}
 
       showToast("🚀 Points Table & Top 4 Winners published live on homepage!", "success");
+
+      // Dispatch guaranteed in-app + Android taskbar notifications to confirmed squads
+      try {
+        const { data: sess } = await supabase.auth.getSession();
+        const token = sess.session?.access_token || "";
+        if (token) {
+          await fetch("/api/notifications/push-event", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              type: "points_published",
+              eventId: selectedEventId,
+              matchNumber: null,
+            }),
+          });
+        }
+      } catch {}
     } catch (err: unknown) {
       showToast((err as Error).message || "Failed to save points table", "error");
     } finally {
@@ -825,6 +845,25 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
         .eq("id", selectedEventId);
 
       showToast(`🚀 Autonomous Publish Successful! Match ${aiTargetMatch} and Top 4 are live.`, "success");
+
+      try {
+        const { data: sess } = await supabase.auth.getSession();
+        const token = sess.session?.access_token || "";
+        if (token) {
+          await fetch("/api/notifications/push-event", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              type: "points_published",
+              eventId: selectedEventId,
+              matchNumber: aiTargetMatch,
+            }),
+          });
+        }
+      } catch {}
     } catch (e: unknown) {
       showToast((e as Error).message || "Autonomous publish failed", "error");
     } finally {

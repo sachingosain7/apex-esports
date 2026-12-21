@@ -452,32 +452,33 @@ CREATE TRIGGER notif_ban_trg
   AFTER INSERT ON public.banned_users
   FOR EACH ROW EXECUTE FUNCTION public.trg_notif_ban();
 
--- 4h. POINTS TABLE  →  fan-out to every confirmed squad when a match result is published
+-- 4h. POINTS TABLE  →  fan-out to every confirmed squad when a match result is published or updated
 CREATE OR REPLACE FUNCTION public.trg_notif_points()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  r record; v_title text;
+  r record; v_title text; v_hash text;
 BEGIN
   IF coalesce(NEW.is_published, true) = false THEN
     RETURN NEW;
   END IF;
-  IF TG_OP = 'UPDATE' AND NOT (coalesce(OLD.is_published, true) = false) THEN
-    RETURN NEW; -- only announce the first time a match result goes public
+  IF TG_OP = 'UPDATE' AND OLD.data IS NOT DISTINCT FROM NEW.data AND coalesce(OLD.is_published, false) = true THEN
+    RETURN NEW;
   END IF;
 
   SELECT title INTO v_title FROM public.events WHERE id = NEW.event_id;
+  v_hash := substr(md5(coalesce(NEW.data::text, '[]')), 1, 8);
 
   FOR r IN SELECT id, user_id, whatsapp, team_name
            FROM public.registrations
            WHERE event_id = NEW.event_id AND status = 'confirmed' LOOP
     PERFORM public.notif_push('user',
       public.notif_wallet_key(r.user_id, r.whatsapp, NULL), r.user_id,
-      'lobby', 'points_published', '🏆 Result Published · Match ' || NEW.match_number,
+      'lobby', 'points_published', '🏆 Result & Points Table Out · Match ' || NEW.match_number,
       'The points table for ' || coalesce(v_title, 'your match') || ' (Match ' || NEW.match_number
         || ') is out. Tap to see your rank, WWCD and prize.',
-      '/results/' || NEW.event_id::text, NEW.event_id, r.id, 'normal', false,
+      '/results/' || NEW.event_id::text, NEW.event_id, r.id, 'high', false,
       jsonb_build_object('match_number', NEW.match_number, 'event', v_title),
-      'points:' || NEW.event_id::text || ':' || NEW.match_number::text || ':' || r.id::text);
+      'points:' || NEW.event_id::text || ':' || NEW.match_number::text || ':' || r.id::text || ':' || v_hash);
   END LOOP;
 
   RETURN NEW;

@@ -171,7 +171,12 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
         cache: "no-store",
       });
       if (!res.ok) return;
-      const json = (await res.json()) as { feed?: NotificationFeed };
+      const json = (await res.json()) as { feed?: NotificationFeed; deviceToken?: string | null };
+      if (json.deviceToken) {
+        try {
+          window.UprisingNative?.setNotificationIdentity?.(json.deviceToken);
+        } catch {}
+      }
       const nextFeed = json.feed;
       if (!nextFeed) return;
 

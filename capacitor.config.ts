@@ -19,7 +19,7 @@ const config: CapacitorConfig = {
     // Append the app versionCode so the web layer can detect the installed build
     // and force an in-app update when a newer APK is published.
     // KEEP THIS NUMBER IN SYNC with `versionCode` in android/app/build.gradle.
-    appendUserAgent: "UprisingEsportsApp/4",
+    appendUserAgent: "UprisingEsportsApp/5",
     backgroundColor: "#0A1128",
     captureInput: true,
     webContentsDebuggingEnabled: false,

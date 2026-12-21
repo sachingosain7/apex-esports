@@ -31,6 +31,7 @@ declare global {
         category: string
       ) => void;
       requestNotificationPermission?: () => void;
+      setNotificationIdentity?: (deviceToken: string) => void;
     };
   }
 }

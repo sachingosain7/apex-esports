@@ -20,6 +20,8 @@ import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  signDeviceFeedToken,
+  verifyDeviceFeedToken,
 } from "@/lib/notifications";
 
 interface Caller {
@@ -35,6 +37,20 @@ async function resolveCaller(req: NextRequest): Promise<Caller> {
 
   const authHeader = req.headers.get("authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const deviceTok = req.nextUrl.searchParams.get("deviceToken") || req.headers.get("x-device-token") || "";
+
+  if (!token && deviceTok) {
+    const decoded = verifyDeviceFeedToken(deviceTok);
+    if (decoded) {
+      return {
+        userId: null,
+        email: null,
+        whatsapp: null,
+        keys: decoded.keys,
+        isAdmin: decoded.isAdmin,
+      };
+    }
+  }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -129,10 +145,15 @@ export async function GET(req: NextRequest) {
   }
 
   const feed = await listNotifications({ keys: caller.keys, isAdmin: caller.isAdmin });
+  const deviceToken =
+    caller.keys.length > 0 || caller.isAdmin
+      ? signDeviceFeedToken({ keys: caller.keys, isAdmin: caller.isAdmin })
+      : null;
 
   return NextResponse.json({
     success: true,
     isAdmin: caller.isAdmin,
+    deviceToken,
     feed,
   });
 }

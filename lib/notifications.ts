@@ -8,6 +8,7 @@
 // so no cron job is required.
 // ============================================================
 
+import { createHmac, timingSafeEqual } from "crypto";
 import { getServiceRoleSupabase } from "@/lib/cashfreeServer";
 import { getTodayIstDateKey } from "@/lib/dateFilter";
 import {
@@ -371,5 +372,113 @@ export async function ensureDailyNudges(params: {
     await sb.from("notifications").insert(row);
   } catch {
     // Duplicate (race) or missing table — safe to ignore.
+  }
+}
+
+function getDeviceTokenSecret(): string {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "uprising-notif-v1";
+  return createHmac("sha256", "uprising-device-feed-secret").update(key).digest("hex");
+}
+
+/**
+ * Issues a read-only HMAC-signed token scoped strictly to notification feed keys
+ * so the Android APK background receiver can fetch new notifications outside the app
+ * for up to 30 days without storing raw admin/session tokens.
+ */
+export function signDeviceFeedToken(params: { keys: string[]; isAdmin: boolean }): string {
+  const exp = Math.floor(Date.now() / 1000) + 30 * 24 * 3600;
+  const payloadObj = { keys: params.keys, isAdmin: params.isAdmin, exp };
+  const payloadB64 = Buffer.from(JSON.stringify(payloadObj), "utf8").toString("base64url");
+  const sig = createHmac("sha256", getDeviceTokenSecret()).update(payloadB64).digest("base64url");
+  return `${payloadB64}.${sig}`;
+}
+
+export function verifyDeviceFeedToken(
+  token: string
+): { keys: string[]; isAdmin: boolean } | null {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const [payloadB64, sig] = parts;
+    const expected = createHmac("sha256", getDeviceTokenSecret()).update(payloadB64).digest("base64url");
+    const sigBuf = Buffer.from(sig, "utf8");
+    const expBuf = Buffer.from(expected, "utf8");
+    if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
+      keys?: string[];
+      isAdmin?: boolean;
+      exp?: number;
+    };
+    if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return {
+      keys: Array.isArray(parsed.keys) ? parsed.keys.filter((k) => typeof k === "string") : [],
+      isAdmin: Boolean(parsed.isAdmin),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Shared idempotent notification insert with legacy-column compatibility fallback.
+ */
+export async function pushNotificationSafely(
+  sb: NonNullable<ReturnType<typeof getServiceRoleSupabase>>,
+  payload: Record<string, unknown>,
+  fallbackUserId?: string | null
+): Promise<{ ok: boolean; error?: string }> {
+  const dk = typeof payload.dedupe_key === "string" ? payload.dedupe_key : null;
+  if (dk) {
+    try {
+      const { data: existing } = await sb
+        .from("notifications")
+        .select("id")
+        .eq("dedupe_key", dk)
+        .limit(1);
+      if (existing && existing.length > 0) {
+        return { ok: true };
+      }
+    } catch {
+      // proceed to insert
+    }
+  }
+
+  const { error: insErr } = await sb.from("notifications").insert(payload);
+  if (!insErr) return { ok: true };
+
+  const legacyPayload: Record<string, unknown> = {
+    ...payload,
+    user_id: payload.recipient_id || fallbackUserId || null,
+    type: payload.kind || "alert",
+    message: payload.body || payload.title,
+  };
+  const { error: legErr } = await sb.from("notifications").insert(legacyPayload);
+  if (!legErr) return { ok: true };
+
+  try {
+    const { error: rpcErr } = await sb.rpc("notif_push", {
+      p_audience: String(payload.audience || "user"),
+      p_recipient_key: (payload.recipient_key as string | null) ?? null,
+      p_recipient_id: (payload.recipient_id as string | null) ?? null,
+      p_category: String(payload.category || "lobby"),
+      p_kind: String(payload.kind || "alert"),
+      p_title: String(payload.title || "Notification"),
+      p_body: String(payload.body || ""),
+      p_href: String(payload.href || "/"),
+      p_event_id: (payload.event_id as string | null) ?? null,
+      p_registration_id: (payload.registration_id as string | null) ?? null,
+      p_priority: String(payload.priority || "high"),
+      p_requires_action: Boolean(payload.requires_action),
+      p_meta: payload.meta || {},
+      p_dedupe_key: dk,
+    });
+    if (!rpcErr) return { ok: true };
+    return { ok: false, error: rpcErr.message || legErr.message };
+  } catch (err: unknown) {
+    return { ok: false, error: (err as Error).message || insErr.message };
   }
 }

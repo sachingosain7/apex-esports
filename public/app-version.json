@@ -1,8 +1,8 @@
 {
-  "latestVersionCode": 4,
-  "latestVersionName": "2.2",
+  "latestVersionCode": 5,
+  "latestVersionName": "2.3",
   "apkUrl": "https://github.com/sachingosain7/apex-esports/releases/latest/download/Uprising-Esports.apk",
   "forceUpdate": true,
-  "releaseNotes": "A new version of Uprising Esports is available. Please update to continue.",
+  "releaseNotes": "Added outside-app Android taskbar notifications for Match IDPs, Points Tables, Slot Confirmations, and Payouts.",
   "_note": "When you release a new APK: (1) bump versionCode in android/app/build.gradle, (2) bump appendUserAgent number in capacitor.config.ts AND android/app/src/main/assets/capacitor.config.json to the SAME number, (3) bump latestVersionCode here and set apkUrl to the downloadable .apk, (4) build the new APK, (5) redeploy to Vercel."
 }

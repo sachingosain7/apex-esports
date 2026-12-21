@@ -6657,6 +6657,32 @@ function PaymentsTab({
     onClearFocusLobby?.();
   }, [focusLobbyId, loading, onClearFocusLobby]);
 
+  const notifyConfirmedRegsForOrder = async (orderId: string | null | undefined) => {
+    if (!orderId) return;
+    try {
+      const linked = registrations.filter((r) => r.order_id === orderId);
+      if (linked.length === 0) return;
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token || "";
+      if (!token) return;
+      await Promise.all(
+        linked.map((r) =>
+          fetch("/api/notifications/push-event", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              type: "slot_confirmed",
+              registrationId: r.id,
+            }),
+          }).catch(() => null)
+        )
+      );
+    } catch {}
+  };
+
   // Approve / Reject verification handler
   const handleVerify = async (utr: string, action: "approve" | "reject", targetEventId?: string) => {
     setActing((prev) => ({ ...prev, [utr]: true }));
@@ -6681,6 +6707,9 @@ function PaymentsTab({
           const ordStatus = action === "approve" ? "paid" : "refunded";
           await supabase.from("registrations").update({ status: regStatus }).eq("order_id", targetPayment.order_id);
           await supabase.from("orders").update({ status: ordStatus }).eq("id", targetPayment.order_id);
+          if (action === "approve") {
+            await notifyConfirmedRegsForOrder(targetPayment.order_id);
+          }
         }
       } catch {}
 
@@ -6767,6 +6796,9 @@ function PaymentsTab({
             await supabase.from("registrations").update({ status: "confirmed" }).eq("order_id", p.order_id);
             await supabase.from("orders").update({ status: "paid" }).eq("id", p.order_id);
           }
+        }
+        if (p.order_id) {
+          await notifyConfirmedRegsForOrder(p.order_id);
         }
         try {
           localStorage.setItem(`apex_payment_status_${p.utr}`, "approved");

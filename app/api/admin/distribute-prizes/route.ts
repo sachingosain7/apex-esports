@@ -8,6 +8,7 @@ import {
 } from "@/lib/cashfreeServer";
 import { recordAdminAction } from "@/lib/auditLog";
 import { enforceRateLimit } from "@/lib/rateLimit";
+import { pushNotificationSafely } from "@/lib/notifications";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Phase 3.1 — Automated points → prize payout (approval-gated)
@@ -573,6 +574,24 @@ export async function POST(req: NextRequest) {
             balancePaise: res.balancePaise,
           },
           req,
+        });
+
+        await pushNotificationSafely(sb, {
+          audience: "user",
+          recipient_key: t.walletKey,
+          recipient_id: t.walletKey.startsWith("u:") ? t.walletKey.slice(2) : null,
+          category: "wallet",
+          kind: "payout_received",
+          title: `🏆 Prize Payout Credited · ₹${Math.round(t.amountPaise / 100)}`,
+          body: `Congrats Team ${t.teamName}! Placement #${t.placement} prize (₹${Math.round(
+            t.amountPaise / 100
+          )}) has been credited to your Uprising Wallet.`,
+          href: "/profile",
+          event_id: eventId,
+          priority: "high",
+          requires_action: false,
+          meta: { placement: t.placement, team: t.teamName, amountPaise: t.amountPaise },
+          dedupe_key: `prize_payout:${eventId}:${t.teamName}:${t.placement}`,
         });
 
         paid += 1;

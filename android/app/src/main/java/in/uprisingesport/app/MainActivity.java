@@ -1,9 +1,6 @@
 package in.uprisingesport.app;
 
 import android.Manifest;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -16,14 +13,11 @@ import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
-import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
-    public static final String ALERTS_CHANNEL_ID = "uprising_alerts_channel";
-    public static final String EXTRA_TARGET_PATH = "uprising_target_path";
     private static final int REQ_POST_NOTIFICATIONS = 4201;
 
     private volatile boolean voiceCallActive = false;
@@ -38,8 +32,9 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().addJavascriptInterface(new UprisingNativeBridge(), "UprisingNative");
         }
-        createAlertsNotificationChannel();
+        NotificationHelper.createAlertsChannel(this);
         requestAndroidNotificationPermissionIfNeeded();
+        AlertNotificationReceiver.scheduleNext(this, 60_000L);
         handleIncomingAuthIntent(getIntent());
         registerBackHandler();
     }
@@ -53,7 +48,7 @@ public class MainActivity extends BridgeActivity {
 
     private void handleIncomingAuthIntent(Intent intent) {
         if (intent == null) return;
-        String extraPath = intent.getStringExtra(EXTRA_TARGET_PATH);
+        String extraPath = intent.getStringExtra(NotificationHelper.EXTRA_TARGET_PATH);
         if (extraPath != null && !extraPath.trim().isEmpty() && getBridge() != null && getBridge().getWebView() != null) {
             final String path = extraPath.startsWith("/") ? extraPath : "/" + extraPath;
             final String loadUrl = "https://uprisingesports.vercel.app" + path;
@@ -204,21 +199,6 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
     }
 
-    private void createAlertsNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager == null) return;
-            NotificationChannel channel = new NotificationChannel(
-                ALERTS_CHANNEL_ID,
-                "Match IDPs, Payments & Lobby Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            );
-            channel.setDescription("Important match room credentials, slot approvals, and tournament updates");
-            channel.enableVibration(true);
-            manager.createNotificationChannel(channel);
-        }
-    }
-
     private void requestAndroidNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -230,44 +210,6 @@ public class MainActivity extends BridgeActivity {
                 );
             }
         }
-    }
-
-    private void postStatusBarNotification(String notifId, String title, String body, String deepLinkPath) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                return;
-            }
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager == null) return;
-            createAlertsNotificationChannel();
-
-            Intent openIntent = new Intent(this, MainActivity.class);
-            openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            if (deepLinkPath != null && !deepLinkPath.trim().isEmpty()) {
-                openIntent.putExtra(EXTRA_TARGET_PATH, deepLinkPath.trim());
-            }
-
-            int reqCode = notifId != null ? Math.abs(notifId.hashCode()) : (int) (System.currentTimeMillis() & 0xffff);
-            PendingIntent pendingIntent = PendingIntent.getActivity(
-                this,
-                reqCode,
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-            );
-
-            NotificationCompat.Builder builder = new NotificationCompat.Builder(this, ALERTS_CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(title != null && !title.isEmpty() ? title : "Uprising Esports")
-                .setContentText(body != null ? body : "")
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(body != null ? body : ""))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setContentIntent(pendingIntent);
-
-            manager.notify(reqCode, builder.build());
-        } catch (Exception ignored) {}
     }
 
     public class UprisingNativeBridge {
@@ -294,12 +236,20 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void showSystemNotification(String notifId, String title, String body, String deepLinkPath, String category) {
-            runOnUiThread(() -> postStatusBarNotification(notifId, title, body, deepLinkPath));
+            runOnUiThread(() -> NotificationHelper.postNotification(MainActivity.this, notifId, title, body, deepLinkPath));
         }
 
         @JavascriptInterface
         public void requestNotificationPermission() {
             runOnUiThread(() -> requestAndroidNotificationPermissionIfNeeded());
+        }
+
+        @JavascriptInterface
+        public void setNotificationIdentity(String deviceToken) {
+            if (deviceToken != null && !deviceToken.trim().isEmpty()) {
+                NotificationHelper.saveDeviceToken(getApplicationContext(), deviceToken);
+                AlertNotificationReceiver.scheduleNext(getApplicationContext(), 30_000L);
+            }
         }
     }
 }
