@@ -157,14 +157,14 @@ BEGIN
       '/admin?tab=payments' || CASE WHEN v_event_id IS NOT NULL THEN '&lobby=' || v_event_id::text ELSE '' END,
       v_event_id, v_reg_id, 'high', true,
       jsonb_build_object('utr', NEW.utr, 'amount_paise', NEW.amount_paise, 'order_id', NEW.order_id, 'team', v_team, 'events', v_titles, 'event_id', v_event_id),
-      'pay_sub:' || coalesce(NEW.utr, NEW.order_id));
+      'pay_sub:' || coalesce(NEW.utr, NEW.order_id::text));
   END IF;
 
   -- Once approved/rejected, close the open admin task so the queue stays clean
   IF TG_OP = 'UPDATE' AND NEW.status IN ('approved', 'rejected') AND OLD.status IS DISTINCT FROM NEW.status THEN
     UPDATE public.notifications
       SET read_at = now()
-      WHERE dedupe_key = 'pay_sub:' || coalesce(NEW.utr, NEW.order_id) AND read_at IS NULL;
+      WHERE dedupe_key = 'pay_sub:' || coalesce(NEW.utr, NEW.order_id::text) AND read_at IS NULL;
   END IF;
 
   RETURN NEW;
@@ -201,7 +201,7 @@ BEGIN
       'Your entry for ' || coalesce(v_title, 'the lobby') || ' (Team ' || coalesce(NEW.team_name, '—') || ') was cancelled. Tap to view details or contact the host.',
       '/my-tournaments', NEW.event_id, NEW.id, 'high', false,
       jsonb_build_object('team', NEW.team_name, 'event', v_title),
-      'slot_rej:' || NEW.id::text || ':' || NEW.status);
+      'slot_rej:' || NEW.id::text || ':' || NEW.status::text);
   END IF;
 
   -- Admin moved this squad to a different slot (Squad / Slot Shift)
