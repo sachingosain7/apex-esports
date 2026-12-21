@@ -1,7 +1,8 @@
 /**
- * Centralized Google Gemini Configuration & Fallbacks
+ * Centralized AI Configuration & Multi-Provider Execution (Gemini + Free Groq)
  */
 export const ACTIVE_GEMINI_API_KEY =
+  process.env.GROQ_API_KEY ||
   process.env.GEMINI_API_KEY ||
   process.env.GOOGLE_API_KEY ||
   process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
@@ -44,17 +45,128 @@ let cachedModels: string[] = [];
 let cachedModelsAt = 0;
 const MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
 
+interface GeminiInputPayload {
+  contents?: Array<{
+    role?: string;
+    parts?: Array<{
+      text?: string;
+      inline_data?: { mime_type?: string; data?: string };
+    }>;
+  }>;
+  generationConfig?: {
+    temperature?: number;
+    maxOutputTokens?: number;
+    response_mime_type?: string;
+    responseMimeType?: string;
+  };
+}
+
+async function executeGroqFromGeminiPayload(
+  apiKey: string,
+  payload: unknown
+): Promise<GeminiExecutionResult> {
+  const typed = (payload || {}) as GeminiInputPayload;
+  let hasImages = false;
+
+  const messages = (typed.contents || []).map((c) => {
+    const role = c.role === "model" ? "assistant" : "user";
+    const parts = c.parts || [];
+    const contentItems: Array<
+      { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+    > = [];
+
+    for (const p of parts) {
+      if (p.text) contentItems.push({ type: "text", text: p.text });
+      if (p.inline_data?.data) {
+        hasImages = true;
+        const mime = p.inline_data.mime_type || "image/jpeg";
+        contentItems.push({
+          type: "image_url",
+          image_url: { url: `data:${mime};base64,${p.inline_data.data}` },
+        });
+      }
+    }
+
+    if (contentItems.length === 1 && contentItems[0].type === "text") {
+      return { role, content: contentItems[0].text };
+    }
+    return { role, content: contentItems };
+  });
+
+  const groqModels = hasImages
+    ? [
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "meta-llama/llama-4-maverick-17b-128e-instruct",
+      ]
+    : ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+
+  let lastStatus = 500;
+  let lastErrorText = "";
+
+  for (const model of groqModels) {
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey.trim()}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: typed.generationConfig?.temperature ?? 0.3,
+          ...(typed.generationConfig?.maxOutputTokens
+            ? { max_tokens: typed.generationConfig.maxOutputTokens }
+            : {}),
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      lastStatus = res.status;
+      const raw = await res.text();
+      if (res.ok) {
+        const parsed = JSON.parse(raw) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const text = parsed?.choices?.[0]?.message?.content || "";
+        return {
+          ok: true,
+          status: 200,
+          text,
+          data: {
+            candidates: [{ content: { parts: [{ text }] } }],
+          },
+        };
+      }
+      lastErrorText = raw;
+      if (res.status === 401 || res.status === 403 || res.status === 429) break;
+    } catch (e: unknown) {
+      lastErrorText = (e as Error).message || "Groq network request failed";
+    }
+  }
+
+  return { ok: false, status: lastStatus, text: lastErrorText };
+}
+
 /**
- * Dynamically queries Google's active model catalog (cached 10m) and executes generateContent
- * with automated model failover & 12s request timeouts for high-concurrency stability.
+ * Dynamically queries Google's active model catalog (cached 10m) or executes via Groq
+ * when a gsk_... key is provided, with automated model failover & timeouts.
  */
 export async function executeGeminiGenerateContent(
   apiKey: string,
   payload: unknown
 ): Promise<GeminiExecutionResult> {
+  const cleanKey = (apiKey || "").trim();
+  if (cleanKey.startsWith("gsk_")) {
+    return executeGroqFromGeminiPayload(cleanKey, payload);
+  }
+  if (!cleanKey) {
+    return { ok: false, status: 401, text: "Missing AI API key" };
+  }
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "x-goog-api-key": apiKey,
+    "x-goog-api-key": cleanKey,
   };
 
   // 1. Discover active models dynamically from Google (cached 10 minutes)
