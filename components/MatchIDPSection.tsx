@@ -2,6 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { parse3MatchIDP, extractLobbyLabel, SingleMatchIDP } from "@/lib/matchIdp";
+import {
+  buildGroupShareText,
+  buildIdpShareText,
+  openWhatsAppShare,
+  shareContent,
+} from "@/lib/share";
+import { SITE_URL } from "@/lib/config";
 
 interface MatchIDPSectionProps {
   title: string;
@@ -133,20 +140,63 @@ export function MatchIDPSection({
           )}
         </div>
 
-        {/* Individual Lobby WhatsApp Group Button */}
+        {/* Individual Lobby WhatsApp Group Button + Share Group Options */}
         {isConfirmed ? (
           whatsappGroupLink ? (
-            <a
-              href={whatsappGroupLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-black font-extrabold text-xs sm:text-sm py-2.5 px-4 transition-all shadow-sm mt-1 cursor-pointer w-full text-center"
-            >
-              <svg className="w-4 h-4 shrink-0 fill-black" viewBox="0 0 24 24">
-                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z" />
-              </svg>
-              <span>👉 Join Official {lobbyLabel} WhatsApp Group</span>
-            </a>
+            <div className="space-y-2 mt-1">
+              <a
+                href={whatsappGroupLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-black font-extrabold text-xs sm:text-sm py-2.5 px-4 transition-all shadow-sm cursor-pointer w-full text-center"
+              >
+                <svg className="w-4 h-4 shrink-0 fill-black" viewBox="0 0 24 24">
+                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z" />
+                </svg>
+                <span>👉 Join Official {lobbyLabel} WhatsApp Group</span>
+              </a>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const text = buildGroupShareText({
+                      lobbyTitle: title,
+                      lobbyTag: lobbyLabel,
+                      whatsappGroupLink,
+                    });
+                    const res = await shareContent({
+                      title: `${title} — WhatsApp Group`,
+                      text,
+                      url: whatsappGroupLink,
+                    });
+                    if (res === "copied") {
+                      setCopiedKey("group-share");
+                      setTimeout(() => setCopiedKey(null), 2000);
+                    }
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-950 font-bold text-xs py-2 px-3 transition-colors cursor-pointer"
+                >
+                  <span>📤</span>
+                  <span>{copiedKey === "group-share" ? "Group Copied ✓" : "Share Group"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openWhatsAppShare(
+                      buildGroupShareText({
+                        lobbyTitle: title,
+                        lobbyTag: lobbyLabel,
+                        whatsappGroupLink,
+                      })
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-2 px-3 transition-colors cursor-pointer"
+                >
+                  <span>💬</span>
+                  <span>WhatsApp Squad</span>
+                </button>
+              </div>
+            </div>
           ) : (
             <div className="rounded-lg bg-white border border-emerald-200 px-3 py-2 text-xs text-slate-500 flex items-center gap-2">
               <span>ℹ️</span>
@@ -179,16 +229,67 @@ export function MatchIDPSection({
 
       {/* ── 3-Match IDP Cards Grid ── */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between text-xs text-slate-500 font-bold uppercase tracking-wider px-1">
+        <div className="flex items-center justify-between text-xs text-slate-500 font-bold uppercase tracking-wider px-1 flex-wrap gap-2">
           <span>Match Schedule &amp; Custom Room IDPs</span>
-          <span className="text-emerald-700 font-extrabold normal-case flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-600 glow-pulse" />
-            {!isConfirmed
-              ? "Awaiting Payment Approval"
-              : hasAnyRoomReady
-              ? "IDP Released"
-              : "Awaiting Host Release"}
-          </span>
+          <div className="flex items-center gap-2 flex-wrap">
+            {isConfirmed && hasAnyRoomReady && (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const readyMatches = matches.filter((m) => m.isAvailable);
+                    const text = buildIdpShareText({
+                      lobbyTitle: title,
+                      teamName: teamName || undefined,
+                      slotNumber: isSlotListPublished ? slotNumber : null,
+                      whatsappGroupLink,
+                      matches: readyMatches.length > 0 ? readyMatches : matches,
+                    });
+                    const res = await shareContent({
+                      title: `${title} — Room ID & Password`,
+                      text,
+                      url: `${SITE_URL}/my-tournaments`,
+                    });
+                    if (res === "copied") {
+                      setCopiedKey("idp-all");
+                      setTimeout(() => setCopiedKey(null), 2000);
+                    }
+                  }}
+                  className="normal-case px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black transition-colors cursor-pointer flex items-center gap-1"
+                >
+                  <span>📤</span>
+                  <span>{copiedKey === "idp-all" ? "IDP Copied ✓" : "Share All IDP"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const readyMatches = matches.filter((m) => m.isAvailable);
+                    openWhatsAppShare(
+                      buildIdpShareText({
+                        lobbyTitle: title,
+                        teamName: teamName || undefined,
+                        slotNumber: isSlotListPublished ? slotNumber : null,
+                        whatsappGroupLink,
+                        matches: readyMatches.length > 0 ? readyMatches : matches,
+                      })
+                    );
+                  }}
+                  className="normal-case px-2.5 py-1 rounded-lg bg-[#25D366] hover:bg-[#20bd5a] text-black text-[11px] font-black transition-colors cursor-pointer flex items-center gap-1"
+                >
+                  <span>💬</span>
+                  <span>WA Squad</span>
+                </button>
+              </>
+            )}
+            <span className="text-emerald-700 font-extrabold normal-case flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-emerald-600 glow-pulse" />
+              {!isConfirmed
+                ? "Awaiting Payment Approval"
+                : hasAnyRoomReady
+                ? "IDP Released"
+                : "Awaiting Host Release"}
+            </span>
+          </div>
         </div>
 
         {matches.map((m) => {
@@ -308,29 +409,74 @@ export function MatchIDPSection({
                     </div>
                   </div>
 
-                  {/* 1-Tap Copy Both + Anti Leak Indicator */}
-                  <div className="flex items-center justify-between text-[11px] pt-1 flex-wrap gap-1">
+                  {/* 1-Tap Copy & Share Match IDP with Squad Members */}
+                  <div className="flex items-center justify-between text-[11px] pt-1 flex-wrap gap-2">
                     <span className="text-slate-400 font-medium flex items-center gap-1 text-[10px]">
                       <span>🛡️</span>
                       <span>Anti-leak watermarked</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyToClipboard(
-                          `Room ID: ${m.roomId} | Password: ${m.password || ""}`,
-                          `both-${m.matchNumber}`
-                        )
-                      }
-                      className="text-xs text-blue-700 hover:text-blue-900 font-bold transition-colors flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>📋</span>
-                      <span>
-                        {copiedKey === `both-${m.matchNumber}`
-                          ? "ID & Password Copied ✓"
-                          : "Copy Both ID & Pass"}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyToClipboard(
+                            `Room ID: ${m.roomId} | Password: ${m.password || ""}`,
+                            `both-${m.matchNumber}`
+                          )
+                        }
+                        className="text-xs text-blue-700 hover:text-blue-900 font-bold transition-colors flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>📋</span>
+                        <span>
+                          {copiedKey === `both-${m.matchNumber}`
+                            ? "ID & Password Copied ✓"
+                            : "Copy Both ID & Pass"}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const text = buildIdpShareText({
+                            lobbyTitle: title,
+                            teamName: teamName || undefined,
+                            slotNumber: isSlotListPublished ? slotNumber : null,
+                            whatsappGroupLink,
+                            matches: [m],
+                          });
+                          const res = await shareContent({
+                            title: `${title} — Match ${m.matchNumber} IDP`,
+                            text,
+                            url: `${SITE_URL}/my-tournaments`,
+                          });
+                          if (res === "copied") {
+                            setCopiedKey(`share-${m.matchNumber}`);
+                            setTimeout(() => setCopiedKey(null), 2000);
+                          }
+                        }}
+                        className="text-xs text-indigo-700 hover:text-indigo-900 font-black transition-colors flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>📤</span>
+                        <span>{copiedKey === `share-${m.matchNumber}` ? "Copied ✓" : "Share"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openWhatsAppShare(
+                            buildIdpShareText({
+                              lobbyTitle: title,
+                              teamName: teamName || undefined,
+                              slotNumber: isSlotListPublished ? slotNumber : null,
+                              whatsappGroupLink,
+                              matches: [m],
+                            })
+                          )
+                        }
+                        className="text-xs text-emerald-700 hover:text-emerald-900 font-black transition-colors flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>💬</span>
+                        <span>WA</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (

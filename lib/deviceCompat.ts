@@ -23,6 +23,14 @@ declare global {
     UprisingNative?: {
       setVoiceCallActive?: (active: boolean, label?: string) => void;
       enterPipMode?: () => void;
+      showSystemNotification?: (
+        notifId: string,
+        title: string,
+        body: string,
+        deepLinkPath: string,
+        category: string
+      ) => void;
+      requestNotificationPermission?: () => void;
     };
   }
 }

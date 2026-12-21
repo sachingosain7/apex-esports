@@ -37,6 +37,7 @@ import {
 } from "@/lib/eventPosters";
 import { resolveGeminiKey, ACTIVE_GEMINI_API_KEY } from "@/lib/gemini";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
+import { buildGroupShareText, openWhatsAppShare, shareContent } from "@/lib/share";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -585,10 +586,10 @@ Prize money has been disbursed directly to winning captains. GG WP!`;
           {activeMessage}
         </pre>
 
-        <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
           <button
             onClick={handleCopy}
-            className="flex-1 py-3 rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+            className="py-3 px-4 rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] text-slate-950 font-black text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
           >
             <span>📋</span> Copy Broadcast
           </button>
@@ -611,6 +612,20 @@ Prize money has been disbursed directly to winning captains. GG WP!`;
             <span>{sendingIdpEmail ? "⏳" : "✉️"}</span>
             <span>{sendingIdpEmail ? "Sending Emails…" : "Email IDP to Captains"}</span>
           </button>
+          <button
+            type="button"
+            onClick={() =>
+              shareContent({
+                title: `${event.title} — Broadcast`,
+                text: activeMessage,
+              })
+            }
+            className="py-3 px-4 rounded-xl text-xs font-black bg-slate-800 hover:bg-slate-900 text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
+            title="Share via phone / system Share menu"
+          >
+            <span>📤</span>
+            <span>Share Notice</span>
+          </button>
           {emailBroadcastResult?.gmailWebUrl && (
             <a
               href={emailBroadcastResult.gmailWebUrl}
@@ -624,14 +639,23 @@ Prize money has been disbursed directly to winning captains. GG WP!`;
             </a>
           )}
           {event.whatsapp_group_link && (
-            <a
-              href={event.whatsapp_group_link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="py-3 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors flex items-center justify-center gap-1.5"
+            <button
+              type="button"
+              onClick={() =>
+                shareContent({
+                  title: `${event.title} — WhatsApp Group`,
+                  text: buildGroupShareText({
+                    lobbyTitle: event.title,
+                    lobbyTag,
+                    whatsappGroupLink: event.whatsapp_group_link!,
+                  }),
+                  url: event.whatsapp_group_link!,
+                })
+              }
+              className="py-3 px-4 rounded-xl border border-emerald-300 bg-emerald-50 text-xs font-black text-emerald-800 hover:bg-emerald-100 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span>👥</span> Lobby Group
-            </a>
+              <span>📤</span> Share Lobby Group
+            </button>
           )}
         </div>
         {emailBroadcastResult?.message && (
@@ -3625,15 +3649,51 @@ function LobbyIdpEditor({
             <span>Official WhatsApp Group Invite Link</span>
           </label>
           {draft.whatsapp_group_link && (
-            <a
-              href={draft.whatsapp_group_link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[11px] text-emerald-700 hover:text-emerald-900 hover:underline flex items-center gap-1 font-bold"
-            >
-              <span>Open {lobbyTag} Group</span>
-              <span>↗</span>
-            </a>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() =>
+                  shareContent({
+                    title: `${event.title} — Official Group`,
+                    text: buildGroupShareText({
+                      lobbyTitle: event.title,
+                      lobbyTag,
+                      whatsappGroupLink: draft.whatsapp_group_link,
+                    }),
+                    url: draft.whatsapp_group_link,
+                  })
+                }
+                className="text-[11px] text-indigo-700 hover:text-indigo-900 font-black flex items-center gap-1 cursor-pointer"
+              >
+                <span>📤</span>
+                <span>Share Group</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openWhatsAppShare(
+                    buildGroupShareText({
+                      lobbyTitle: event.title,
+                      lobbyTag,
+                      whatsappGroupLink: draft.whatsapp_group_link,
+                    })
+                  )
+                }
+                className="text-[11px] text-emerald-700 hover:text-emerald-900 font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <span>💬</span>
+                <span>WA</span>
+              </button>
+              <a
+                href={draft.whatsapp_group_link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] text-emerald-700 hover:text-emerald-900 hover:underline flex items-center gap-1 font-bold"
+              >
+                <span>Open {lobbyTag} Group</span>
+                <span>↗</span>
+              </a>
+            </div>
           )}
         </div>
         <input

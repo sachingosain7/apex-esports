@@ -128,6 +128,25 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readSoundPreference);
   const [hasNewPulse, setHasNewPulse] = useState(false);
   const [toasts, setToasts] = useState<NotificationDTO[]>([]);
+  const [browserNotifPerm, setBrowserNotifPerm] = useState<NotificationPermission | "unsupported">("unsupported");
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "Notification" in window) {
+      setBrowserNotifPerm(Notification.permission);
+    }
+  }, []);
+
+  const requestPhoneAlerts = useCallback(async () => {
+    try {
+      window.UprisingNative?.requestNotificationPermission?.();
+    } catch {}
+    if (typeof window !== "undefined" && "Notification" in window) {
+      try {
+        const res = await Notification.requestPermission();
+        setBrowserNotifPerm(res);
+      } catch {}
+    }
+  }, []);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const soundEnabledRef = useRef(soundEnabled);
@@ -166,6 +185,41 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
         if (soundEnabledRef.current) playAlertTone("join");
         emitToasts(fresh.slice(0, 3));
         window.setTimeout(() => setHasNewPulse(false), 4500);
+
+        // Deliver alerts into the Android status bar (APK) or mobile/desktop browser tray
+        fresh.slice(0, 3).forEach((item) => {
+          try {
+            if (window.UprisingNative?.showSystemNotification) {
+              window.UprisingNative.showSystemNotification(
+                item.id,
+                item.title,
+                item.body || "",
+                item.href || "/my-tournaments",
+                item.category || "idp"
+              );
+              return;
+            }
+          } catch {}
+
+          if (
+            typeof window !== "undefined" &&
+            "Notification" in window &&
+            Notification.permission === "granted"
+          ) {
+            try {
+              const n = new Notification(item.title, {
+                body: item.body || "",
+                icon: "/uprising-logo.jpg",
+                tag: `upr-${item.id}`,
+              });
+              n.onclick = () => {
+                window.focus();
+                if (item.href) router.push(item.href);
+                n.close();
+              };
+            } catch {}
+          }
+        });
       }
 
       setFeed(nextFeed);
@@ -418,6 +472,16 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
                 >
                   {soundEnabled ? "🔊" : "🔇"}
                 </button>
+                {browserNotifPerm === "default" && (
+                  <button
+                    type="button"
+                    onClick={requestPhoneAlerts}
+                    className="px-2 py-1 rounded-lg bg-[#23A55A] hover:bg-[#1e8e4c] text-[10px] font-black text-white cursor-pointer"
+                    title="Enable phone notification bar popups"
+                  >
+                    📲 Phone Alerts
+                  </button>
+                )}
                 {scopeUnread > 0 && (
                   <button
                     type="button"

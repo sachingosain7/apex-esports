@@ -16,6 +16,8 @@ import { supabase } from "@/lib/supabase";
 import { VoicePeerState, VoiceRoomPolicy, playAlertTone } from "@/lib/lobbyComms";
 import { LobbyWebRTCManager, VoiceSignalPayload, sortVoicePeers } from "@/lib/webrtcVoice";
 import { notifyNativeVoiceState, useDeviceProfile } from "@/lib/deviceCompat";
+import { buildVoiceShareText, shareContent } from "@/lib/share";
+import { SITE_URL } from "@/lib/config";
 
 export interface VoiceJoinParams {
   eventId: string;
@@ -747,12 +749,32 @@ export function GlobalVoiceProvider({ children }: { children: React.ReactNode })
 
               <div className="flex items-center gap-1.5 pt-1">
                 <Link
-                  href={`/comms${activeParams?.eventId ? `?event=${activeParams.eventId}` : ""}`}
+                  href={`/comms${activeParams?.eventId ? `?event=${activeParams.eventId}&tab=voice` : ""}`}
                   onClick={() => setIsMinimizedFloat(false)}
                   className="flex-1 text-center rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white font-black py-1.5 text-[10px] transition-colors"
                 >
                   💬 Open Full Chat
                 </Link>
+                {activeParams?.eventId && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      shareContent({
+                        title: `${activeParams.eventTitle} — Voice Chat`,
+                        text: buildVoiceShareText({
+                          lobbyTitle: activeParams.eventTitle,
+                          eventId: activeParams.eventId,
+                          channelTab: "voice",
+                        }),
+                        url: `${SITE_URL}/comms?event=${encodeURIComponent(activeParams.eventId)}&tab=voice`,
+                      })
+                    }
+                    className="rounded-lg bg-emerald-500/20 border border-emerald-400/40 hover:bg-emerald-500/30 text-emerald-200 font-black px-2.5 py-1.5 text-[10px] transition-colors cursor-pointer"
+                    title="Share voice chat invite link"
+                  >
+                    📤 Share
+                  </button>
+                )}
                 <Link
                   href="/my-tournaments"
                   className="flex-1 text-center rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold py-1.5 text-[10px] transition-colors"

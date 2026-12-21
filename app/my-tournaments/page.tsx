@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
+import { ORG_NAME, SITE_URL, SUPPORT_WHATSAPP } from "@/lib/config";
+import { buildVoiceShareText, shareContent } from "@/lib/share";
 import { MatchIDPSection } from "@/components/MatchIDPSection";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
 import { LobbyCommsHub } from "@/components/LobbyCommsHub";
@@ -239,14 +240,35 @@ function RegistrationCard({
                 #general-chat · 🔒 Private Host DM (Gallery Photos) · 🔊 Open Discord Voice by Slot #
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setCommsOpen("general")}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
-            >
-              <span>💬</span>
-              <span>Open Match Discord</span>
-            </button>
+            <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
+              <button
+                type="button"
+                onClick={() =>
+                  shareContent({
+                    title: `${reg.event_title} — Voice Chat`,
+                    text: buildVoiceShareText({
+                      lobbyTitle: reg.event_title,
+                      eventId: reg.event_id,
+                      channelTab: "voice",
+                    }),
+                    url: `${SITE_URL}/comms?event=${encodeURIComponent(reg.event_id)}&tab=voice`,
+                  })
+                }
+                className="flex-1 sm:flex-initial px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                title="Share direct voice chat invite link with teammates"
+              >
+                <span>📤</span>
+                <span>Share Voice</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCommsOpen("general")}
+                className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
+              >
+                <span>💬</span>
+                <span>Open Match Discord</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-white/10">

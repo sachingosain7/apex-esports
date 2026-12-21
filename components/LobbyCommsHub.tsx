@@ -27,6 +27,8 @@ import {
 import { sortVoicePeers } from "@/lib/webrtcVoice";
 import { useGlobalVoice } from "@/components/GlobalVoiceProvider";
 import { useDeviceProfile } from "@/lib/deviceCompat";
+import { buildVoiceShareText, openWhatsAppShare, shareContent } from "@/lib/share";
+import { SITE_URL } from "@/lib/config";
 
 export interface DiscordServerItem {
   id: string;
@@ -88,6 +90,24 @@ export function LobbyCommsHub({
 
   // Active Discord Channel ("general" -> #general-chat, "private" -> #private-host-dm, "voice" -> #voice-lounge)
   const [activeTab, setActiveTab] = useState<"general" | "private" | "voice">(defaultTab);
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const handleShareChannel = async (tab: "voice" | "general" = activeTab === "voice" ? "voice" : "general") => {
+    const text = buildVoiceShareText({
+      lobbyTitle: eventTitle,
+      eventId,
+      channelTab: tab,
+    });
+    const res = await shareContent({
+      title: `${eventTitle} — ${tab === "voice" ? "Discord Voice Chat" : "Match Chat"}`,
+      text,
+      url: `${SITE_URL}/comms?event=${encodeURIComponent(eventId)}&tab=${tab}`,
+    });
+    if (res === "copied") {
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2000);
+    }
+  };
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   useEffect(() => {
@@ -1090,16 +1110,27 @@ export function LobbyCommsHub({
               </div>
             </div>
 
-            {onClose && (
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={onClose}
-                className="h-9 w-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center font-bold text-sm cursor-pointer shrink-0"
-                aria-label="Close Match Discord"
+                onClick={() => handleShareChannel(activeTab === "voice" ? "voice" : "general")}
+                className="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-black text-[11px] flex items-center gap-1.5 cursor-pointer"
+                title="Share direct invite link to this lobby chat / voice room"
               >
-                ✕
+                <span>📤</span>
+                <span className="hidden sm:inline">{shareCopied ? "Link Copied ✓" : "Share Invite"}</span>
               </button>
-            )}
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="h-9 w-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center font-bold text-sm cursor-pointer shrink-0"
+                  aria-label="Close Match Discord"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Mobile Quick Channel Tabs (Zero Hunting Required!) */}
@@ -1565,6 +1596,32 @@ export function LobbyCommsHub({
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => handleShareChannel("voice")}
+                  className="px-3 py-2 rounded-xl text-xs font-black bg-[#5865F2]/20 hover:bg-[#5865F2]/35 border border-[#5865F2]/40 text-indigo-200 cursor-pointer flex items-center gap-1.5"
+                  title="Share direct Voice Chat invite link with squad or captains"
+                >
+                  <span>📤</span>
+                  <span>{shareCopied ? "Link Copied ✓" : "Share Voice Link"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openWhatsAppShare(
+                      buildVoiceShareText({
+                        lobbyTitle: eventTitle,
+                        eventId,
+                        channelTab: "voice",
+                      })
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl text-xs font-black bg-[#25D366] hover:bg-[#20bd5a] text-black cursor-pointer flex items-center gap-1.5"
+                  title="Invite teammates via WhatsApp"
+                >
+                  <span>💬</span>
+                  <span>WhatsApp</span>
+                </button>
                 {isAdmin && (
                   <button
                     type="button"

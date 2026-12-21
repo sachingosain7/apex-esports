@@ -237,6 +237,64 @@ export async function POST(req: NextRequest) {
     >();
 
     let inAppNotifiedCount = 0;
+    let lastNotifError: string | null = null;
+
+    const pushNotifSafely = async (payload: Record<string, unknown>): Promise<boolean> => {
+      const dk = typeof payload.dedupe_key === "string" ? payload.dedupe_key : null;
+      if (dk) {
+        try {
+          const { data: existing } = await svc
+            .from("notifications")
+            .select("id")
+            .eq("dedupe_key", dk)
+            .limit(1);
+          if (existing && existing.length > 0) {
+            return true; // Already notified for this exact IDP version
+          }
+        } catch {
+          // Proceed to insert attempt
+        }
+      }
+
+      const { error: insErr } = await svc.from("notifications").insert(payload);
+      if (!insErr) return true;
+      lastNotifError = insErr.message;
+
+      // Compatibility fallback if legacy columns (user_id / type / message) have NOT NULL constraints
+      const legacyPayload: Record<string, unknown> = {
+        ...payload,
+        user_id: payload.recipient_id || adminCheck.userId || null,
+        type: payload.kind || "idp_live",
+        message: payload.body || payload.title,
+      };
+      const { error: legErr } = await svc.from("notifications").insert(legacyPayload);
+      if (!legErr) return true;
+
+      // Strip any unknown legacy columns and retry via Postgres RPC notif_push if installed
+      try {
+        const { error: rpcErr } = await svc.rpc("notif_push", {
+          p_audience: String(payload.audience || "user"),
+          p_recipient_key: (payload.recipient_key as string | null) ?? null,
+          p_recipient_id: (payload.recipient_id as string | null) ?? null,
+          p_category: String(payload.category || "idp"),
+          p_kind: String(payload.kind || "idp_live"),
+          p_title: String(payload.title || "Room ID & Password LIVE"),
+          p_body: String(payload.body || ""),
+          p_href: String(payload.href || "/my-tournaments"),
+          p_event_id: (payload.event_id as string | null) ?? null,
+          p_registration_id: (payload.registration_id as string | null) ?? null,
+          p_priority: String(payload.priority || "high"),
+          p_requires_action: Boolean(payload.requires_action),
+          p_meta: payload.meta || {},
+          p_dedupe_key: dk,
+        });
+        if (!rpcErr) return true;
+        lastNotifError = rpcErr.message || legErr.message;
+      } catch {
+        // retain error
+      }
+      return false;
+    };
 
     for (const r of confirmedSquads) {
       let email = "";
@@ -318,19 +376,8 @@ export async function POST(req: NextRequest) {
             dedupe_key: dedupeKey,
           };
 
-          try {
-            const { error: upErr } = await svc
-              .from("notifications")
-              .upsert(rowPayload, { onConflict: "dedupe_key", ignoreDuplicates: true });
-            if (!upErr) {
-              inAppNotifiedCount++;
-            } else {
-              // Fallback if dedupe_key unique index isn't present in an older table
-              const { error: insErr } = await svc.from("notifications").insert(rowPayload);
-              if (!insErr) inAppNotifiedCount++;
-            }
-          } catch {
-            // non-fatal
+          if (await pushNotifSafely(rowPayload)) {
+            inAppNotifiedCount++;
           }
         }
       }
@@ -362,16 +409,7 @@ export async function POST(req: NextRequest) {
         },
         dedupe_key: adminDedupe,
       };
-      try {
-        const { error: upErr } = await svc
-          .from("notifications")
-          .upsert(adminNotif, { onConflict: "dedupe_key", ignoreDuplicates: true });
-        if (upErr) {
-          await svc.from("notifications").insert(adminNotif);
-        }
-      } catch {
-        // ignore
-      }
+      await pushNotifSafely(adminNotif);
     }
 
     const recipients = Array.from(recipientsMap.values());
@@ -416,14 +454,21 @@ export async function POST(req: NextRequest) {
     const sampleResult = await sendIdpEmail(samplePayload, { bccEmails });
 
     let summaryMsg = "";
+    const notifDebugNote =
+      inAppNotifiedCount === 0 && confirmedSquads.length > 0 && hasRealRoomId && lastNotifError
+        ? ` (Bell insert note: ${lastNotifError})`
+        : "";
+
     if (confirmedSquads.length === 0) {
       summaryMsg = `${ORG_NAME}: IDP saved. No confirmed squads yet to notify.`;
+    } else if (!hasRealRoomId) {
+      summaryMsg = `Prepared broadcast for ${confirmedSquads.length} confirmed squad(s). Enter Match 1 Room ID to push live IDP bell alerts.`;
     } else if (emailSentCount > 0) {
-      summaryMsg = `Notified ${inAppNotifiedCount} squad(s) in-app & emailed ${emailSentCount}/${recipients.length} captain(s) via ${emailProvider.toUpperCase()}!`;
+      summaryMsg = `Notified ${inAppNotifiedCount} squad(s) in-app & emailed ${emailSentCount}/${recipients.length} captain(s) via ${emailProvider.toUpperCase()}!${notifDebugNote}`;
     } else if (recipients.length > 0) {
-      summaryMsg = `Notified ${inAppNotifiedCount} confirmed squad(s) in-app! Tap "Open Gmail Draft (BCC)" to email ${recipients.length} captain(s) (or add BREVO_API_KEY in Vercel for auto-email).`;
+      summaryMsg = `Notified ${inAppNotifiedCount} confirmed squad(s) in-app! Tap "Open Gmail Draft (BCC)" to email ${recipients.length} captain(s) (or add BREVO_API_KEY in Vercel for auto-email).${notifDebugNote}`;
     } else {
-      summaryMsg = `Notified ${inAppNotifiedCount} confirmed squad(s) in-app (no Gmail addresses on confirmed squads).`;
+      summaryMsg = `Notified ${inAppNotifiedCount} confirmed squad(s) in-app (no Gmail addresses on confirmed squads).${notifDebugNote}`;
     }
 
     return NextResponse.json({
@@ -437,6 +482,7 @@ export async function POST(req: NextRequest) {
       emailProvider,
       serverEmailConfigured: emailConfig.configured && emailSentCount > 0,
       lastEmailError: lastEmailError || null,
+      lastNotifError: lastNotifError || null,
       bccList,
       gmailWebUrl: sampleResult.gmailWebUrl,
       mailtoUrl: sampleResult.mailtoUrl,

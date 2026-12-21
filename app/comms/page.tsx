@@ -33,6 +33,11 @@ function CommsHubContent() {
   const searchParams = useSearchParams();
   const device = useDeviceProfile();
   const requestedEventId = searchParams.get("event") || "";
+  const requestedTabRaw = searchParams.get("tab") || "";
+  const defaultTab: "general" | "private" | "voice" =
+    requestedTabRaw === "voice" || requestedTabRaw === "private" || requestedTabRaw === "general"
+      ? requestedTabRaw
+      : "general";
 
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -359,10 +364,11 @@ function CommsHubContent() {
           </div>
         ) : err ? null : isAdmin && activeAdminEvent ? (
           <LobbyCommsHub
-            key={activeAdminEvent.id}
+            key={`${activeAdminEvent.id}-${defaultTab}`}
             eventId={activeAdminEvent.id}
             eventTitle={activeAdminEvent.title}
             mode="admin"
+            defaultTab={defaultTab}
             verifiedSquads={verifiedSquads}
             servers={serverItems}
             onSelectServer={(id) => setSelectedEventId(id)}
@@ -370,10 +376,11 @@ function CommsHubContent() {
           />
         ) : !isAdmin && activePlayerLobby ? (
           <LobbyCommsHub
-            key={activePlayerLobby.eventId}
+            key={`${activePlayerLobby.eventId}-${defaultTab}`}
             eventId={activePlayerLobby.eventId}
             eventTitle={activePlayerLobby.eventTitle}
             mode="player"
+            defaultTab={defaultTab}
             registrationId={activePlayerLobby.registrationId}
             teamName={activePlayerLobby.teamName}
             slotNumber={activePlayerLobby.slotNumber}
