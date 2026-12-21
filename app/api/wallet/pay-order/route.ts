@@ -66,15 +66,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: "Order not found or expired." }, { status: 404 });
     }
 
-    // Only a live, unpaid order can be paid. Prevents paying cancelled / expired holds.
+    // Only a live, unpaid order can be paid. Prevents paying already-paid / cancelled / expired holds.
     const status = String(orderRow.status || "").toLowerCase();
+    if (status === "paid") {
+      return NextResponse.json(
+        { success: false, message: "This order is already paid." },
+        { status: 409 }
+      );
+    }
     if (status === "cancelled" || status === "expired" || status === "rejected") {
       return NextResponse.json(
         { success: false, message: "This slot hold has expired. Please start a new booking." },
         { status: 409 }
       );
     }
-    if (orderRow.expires_at && status !== "paid" && new Date(orderRow.expires_at).getTime() < Date.now() - 60_000) {
+    if (orderRow.expires_at && new Date(orderRow.expires_at).getTime() < Date.now() - 60_000) {
       return NextResponse.json(
         { success: false, message: "This slot hold has expired. Please start a new booking." },
         { status: 409 }
@@ -97,12 +103,32 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    await finalizeConfirmedCashfreeOrder({
-      supabaseOrderId: orderId,
-      cashfreeOrderId: ref,
-      referenceId: ref,
-      amountPaise,
-    });
+    try {
+      await finalizeConfirmedCashfreeOrder({
+        supabaseOrderId: orderId,
+        cashfreeOrderId: ref,
+        referenceId: ref,
+        amountPaise,
+      });
+    } catch (finErr) {
+      if (amountPaise > 0) {
+        try {
+          await mutateUserWallet({
+            walletKey,
+            userId,
+            email,
+            whatsapp,
+            deltaPaise: amountPaise,
+            kind: "refund_credit",
+            reference: `ROLLBACK_${orderId}_${Date.now()}`,
+            note: "Rollback failed wallet order finalization",
+          });
+        } catch {
+          // Best-effort rollback
+        }
+      }
+      throw finErr;
+    }
 
     return NextResponse.json({
       success: true,

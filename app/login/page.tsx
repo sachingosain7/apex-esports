@@ -534,6 +534,7 @@ function LoginForm() {
     const cleanCode = recoveryCode.trim();
     setMsg({ text: "", type: "info" });
     setBusy(true);
+    isEmailLinkFlowRef.current = true;
     try {
       const { error } = await supabase.auth.verifyOtp({
         email: cleanEmail,
@@ -544,6 +545,7 @@ function LoginForm() {
       setAuthMethod("recovery");
       setMsg({ text: "Code verified! Enter your new password below.", type: "success" });
     } catch (err: unknown) {
+      isEmailLinkFlowRef.current = false;
       setMsg({
         text: (err as Error).message || "Invalid or expired recovery code.",
         type: "error",

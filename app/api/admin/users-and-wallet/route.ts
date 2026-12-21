@@ -431,47 +431,56 @@ export async function POST(req: NextRequest) {
       const decision = body?.decision === "approved" ? "approved" : "rejected";
       const adminNote = String(body?.adminNote || "").trim();
 
-      const { data: rReq } = await sb
-        .from("wallet_recharge_requests")
-        .select("*")
-        .eq("id", rechargeId)
-        .maybeSingle();
-
-      if (!rReq) {
-        return NextResponse.json({ success: false, message: "Top-up request not found" }, { status: 404 });
-      }
-      if (rReq.status !== "pending") {
-        return NextResponse.json({ success: false, message: "Already processed" }, { status: 400 });
-      }
-
-      if (decision === "approved") {
-        await mutateUserWallet({
-          walletKey: rReq.wallet_key,
-          userId: rReq.user_id,
-          email: rReq.email,
-          whatsapp: rReq.whatsapp,
-          deltaPaise: rReq.amount_paise,
-          kind: "recharge",
-          reference: `MANUAL_RECHARGE_${rReq.id}`,
-          note: `Wallet top-up verified (UTR: ${rReq.utr}, approved by ${auth.adminEmail})`,
-        });
-      }
-
-      await sb
+      // Atomically claim the pending row first so two admins cannot double-process
+      const { data: claimedRecharge } = await sb
         .from("wallet_recharge_requests")
         .update({
           status: decision,
           admin_note: adminNote || null,
           processed_at: new Date().toISOString(),
         })
-        .eq("id", rechargeId);
+        .eq("id", rechargeId)
+        .eq("status", "pending")
+        .select("*")
+        .maybeSingle();
+
+      if (!claimedRecharge) {
+        const { data: existing } = await sb
+          .from("wallet_recharge_requests")
+          .select("id")
+          .eq("id", rechargeId)
+          .maybeSingle();
+        return NextResponse.json(
+          { success: false, message: existing ? "Already processed" : "Top-up request not found" },
+          { status: existing ? 409 : 404 }
+        );
+      }
+
+      if (decision === "approved") {
+        await mutateUserWallet({
+          walletKey: claimedRecharge.wallet_key,
+          userId: claimedRecharge.user_id,
+          email: claimedRecharge.email,
+          whatsapp: claimedRecharge.whatsapp,
+          deltaPaise: claimedRecharge.amount_paise,
+          kind: "recharge",
+          reference: `MANUAL_RECHARGE_${claimedRecharge.id}`,
+          note: `Wallet top-up verified (UTR: ${claimedRecharge.utr}, approved by ${auth.adminEmail})`,
+        });
+      }
 
       await recordAdminAction({
         sb,
         adminEmail: auth.adminEmail,
         action: "process_recharge",
         target: rechargeId,
-        detail: { rechargeId, decision, amountPaise: rReq.amount_paise, utr: rReq.utr, adminNote },
+        detail: {
+          rechargeId,
+          decision,
+          amountPaise: claimedRecharge.amount_paise,
+          utr: claimedRecharge.utr,
+          adminNote,
+        },
         req,
       });
 
@@ -479,7 +488,7 @@ export async function POST(req: NextRequest) {
         success: true,
         message:
           decision === "approved"
-            ? `Credited ₹${(rReq.amount_paise / 100).toFixed(0)} to player wallet!`
+            ? `Credited ₹${(claimedRecharge.amount_paise / 100).toFixed(0)} to player wallet!`
             : "Top-up request rejected.",
       });
     }
@@ -491,34 +500,8 @@ export async function POST(req: NextRequest) {
       const payoutUtr = String(body?.payoutUtr || "").trim();
       const adminNote = String(body?.adminNote || "").trim();
 
-      const { data: wReq } = await sb
-        .from("withdrawal_requests")
-        .select("*")
-        .eq("id", withdrawalId)
-        .maybeSingle();
-
-      if (!wReq) {
-        return NextResponse.json({ success: false, message: "Withdrawal not found" }, { status: 404 });
-      }
-      if (wReq.status !== "pending") {
-        return NextResponse.json({ success: false, message: "Already processed" }, { status: 400 });
-      }
-
-      if (decision === "rejected") {
-        // Return held amount back to player's wallet cleanly
-        await mutateUserWallet({
-          walletKey: wReq.wallet_key,
-          userId: wReq.user_id,
-          email: wReq.email,
-          whatsapp: wReq.whatsapp,
-          deltaPaise: wReq.amount_paise,
-          kind: "refund_credit",
-          reference: `WD_REFUND_${wReq.id}`,
-          note: adminNote || "Withdrawal rejected — returned to wallet",
-        });
-      }
-
-      await sb
+      // Atomically claim the pending withdrawal before refunding/marking paid
+      const { data: claimedWd } = await sb
         .from("withdrawal_requests")
         .update({
           status: decision,
@@ -526,17 +509,46 @@ export async function POST(req: NextRequest) {
           admin_note: adminNote || null,
           processed_at: new Date().toISOString(),
         })
-        .eq("id", withdrawalId);
+        .eq("id", withdrawalId)
+        .eq("status", "pending")
+        .select("*")
+        .maybeSingle();
+
+      if (!claimedWd) {
+        const { data: existing } = await sb
+          .from("withdrawal_requests")
+          .select("id")
+          .eq("id", withdrawalId)
+          .maybeSingle();
+        return NextResponse.json(
+          { success: false, message: existing ? "Already processed" : "Withdrawal not found" },
+          { status: existing ? 409 : 404 }
+        );
+      }
+
+      if (decision === "rejected") {
+        // Return held amount back to player's wallet cleanly
+        await mutateUserWallet({
+          walletKey: claimedWd.wallet_key,
+          userId: claimedWd.user_id,
+          email: claimedWd.email,
+          whatsapp: claimedWd.whatsapp,
+          deltaPaise: claimedWd.amount_paise,
+          kind: "refund_credit",
+          reference: `WD_REFUND_${claimedWd.id}`,
+          note: adminNote || "Withdrawal rejected — returned to wallet",
+        });
+      }
 
       // Ensure user_wallets.total_withdrawn_paise reflects ONLY admin-approved withdrawals.
-      await syncWalletApprovedWithdrawnTotal(sb, wReq.wallet_key);
+      await syncWalletApprovedWithdrawnTotal(sb, claimedWd.wallet_key);
 
       await recordAdminAction({
         sb,
         adminEmail: auth.adminEmail,
         action: "process_withdrawal",
         target: withdrawalId,
-        detail: { withdrawalId, decision, amountPaise: wReq.amount_paise, payoutUtr, adminNote },
+        detail: { withdrawalId, decision, amountPaise: claimedWd.amount_paise, payoutUtr, adminNote },
         req,
       });
 

@@ -204,6 +204,7 @@ function RegistrationCard({
 
       {/* ── 3-Match IDP & Lobby WhatsApp Group Section ── */}
       <MatchIDPSection
+        eventId={reg.event_id}
         title={reg.event_title}
         roomId={reg.room_id}
         roomPassword={reg.room_password}

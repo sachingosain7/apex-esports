@@ -2385,10 +2385,10 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
 
     if (ev.starts_at) {
       try {
-        const d = new Date(ev.starts_at);
-        const hh = String(d.getHours()).padStart(2, "0");
-        const mm = String(d.getMinutes()).padStart(2, "0");
-        setFirstTime(`${hh}:${mm}`);
+        const istLocal = isoToIstDateTimeLocal(ev.starts_at);
+        if (istLocal.includes("T")) {
+          setFirstTime(istLocal.split("T")[1].slice(0, 5));
+        }
       } catch {
         // ignore
       }
@@ -2444,10 +2444,15 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
         fourth: parseInt(prizeFourth) || 0,
       };
 
-      // Strict IST parsing (+05:30) and past-cutoff validation so lobbies are never silently archived on creation.
+      // Strict IST parsing (+05:30) with midnight rollover and past-cutoff validation
       const cutoffMs = getLatest3AmIstCutoffMs();
-      const rowsToInsert = previewLobbies.map((l) => {
-        const dt = new Date(`${startDate}T${l.startTime}:00+05:30`);
+      const baseMs = new Date(`${startDate}T${firstTime}:00+05:30`).getTime();
+      const rowsToInsert = previewLobbies.map((l, idx) => {
+        let dtMs = new Date(`${startDate}T${l.startTime}:00+05:30`).getTime();
+        if (idx > 0 && !Number.isNaN(baseMs) && dtMs < baseMs) {
+          dtMs += 24 * 60 * 60 * 1000;
+        }
+        const dt = new Date(dtMs);
         const m1 = l.startTime;
         const m2 = addMinutes(m1, 40);
         const m3 = addMinutes(m1, 80);
@@ -5462,7 +5467,7 @@ function SlotSquadShiftTab({
     } else {
       const { data: directData } = await supabase
         .from("registrations")
-        .select("id, team_name, whatsapp, amount_paise, status, created_at")
+        .select("registration_id:id, team_name, whatsapp, amount_paise, status, created_at")
         .eq("event_id", selectedEventId)
         .order("created_at", { ascending: true });
       if (directData) loaded = directData as unknown as EventRegistration[];
@@ -6819,10 +6824,16 @@ function PaymentsTab({
       });
 
       for (const p of pendingToApprove) {
-        try {
-          await supabase.rpc("admin_verify_payment", { p_utr: p.utr, p_action: "approve" });
-        } catch {
-          await supabase.from("payments").update({ status: "approved" }).eq("utr", p.utr);
+        const { error: rpcErr } = await supabase.rpc("admin_verify_payment", {
+          p_utr: p.utr,
+          p_action: "approve",
+        });
+        if (rpcErr) {
+          const { error: payErr } = await supabase
+            .from("payments")
+            .update({ status: "approved" })
+            .eq("utr", p.utr);
+          if (payErr) throw payErr;
           if (p.order_id) {
             await supabase.from("registrations").update({ status: "confirmed" }).eq("order_id", p.order_id);
             await supabase.from("orders").update({ status: "paid" }).eq("id", p.order_id);

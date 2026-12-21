@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveGeminiKey, executeGeminiGenerateContent } from "@/lib/gemini";
 import { enforceRateLimit } from "@/lib/rateLimit";
+import { getVerifiedUser } from "@/lib/serverAuth";
+import { getServiceRoleSupabase } from "@/lib/cashfreeServer";
 
 interface TeamResult {
   rank: number;
@@ -11,6 +13,26 @@ interface TeamResult {
 
 export async function POST(req: NextRequest) {
   try {
+    const caller = await getVerifiedUser(req);
+    const svc = getServiceRoleSupabase();
+    if (!caller || !svc) {
+      return NextResponse.json(
+        { success: false, message: "Admin authorization required." },
+        { status: 401 }
+      );
+    }
+    const { data: roleRows } = await svc
+      .from("admin_roles")
+      .select("role")
+      .eq("user_id", caller.userId)
+      .limit(1);
+    if (!roleRows || roleRows.length === 0) {
+      return NextResponse.json(
+        { success: false, message: "Forbidden: Admin role required." },
+        { status: 403 }
+      );
+    }
+
     const limited = await enforceRateLimit(req, { name: "ai-parse-screenshot", limit: 15, windowMs: 60_000 });
     if (limited) return limited;
 

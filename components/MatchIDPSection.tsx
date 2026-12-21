@@ -9,8 +9,10 @@ import {
   shareContent,
 } from "@/lib/share";
 import { SITE_URL } from "@/lib/config";
+import { authFetch } from "@/lib/authFetch";
 
 interface MatchIDPSectionProps {
+  eventId?: string | null;
   title: string;
   roomId: string | null | undefined;
   roomPassword: string | null | undefined;
@@ -26,6 +28,7 @@ interface MatchIDPSectionProps {
 }
 
 export function MatchIDPSection({
+  eventId,
   title,
   roomId,
   roomPassword,
@@ -81,10 +84,11 @@ export function MatchIDPSection({
         localStorage.setItem("apex_saved_email", targetEmail.trim());
       } catch {}
 
-      const res = await fetch("/api/email/send-idp", {
+      const res = await authFetch("/api/email/send-idp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          eventId: eventId || undefined,
           recipientEmail: targetEmail.trim(),
           teamName: teamName || "Registered Squad",
           slotNumber: slotNumber || null,

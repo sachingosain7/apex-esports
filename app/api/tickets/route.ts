@@ -115,16 +115,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, mode: "admin", tickets: data || [] });
   }
 
-  // ── (a) Player mode: tickets owned by the caller ─────────────────────────
-  // Authenticated players are matched by their user id; guest players (the
-  // WhatsApp booking flow) are matched by a player_key / whatsapp query param.
-  const whatsapp = (url.searchParams.get("whatsapp") || "").trim();
-  const playerKeyParam = (url.searchParams.get("player_key") || "").trim();
-
-  const keys = buildRecipientKeys({ userId, whatsapp, email });
-  if (/^[uwe]:/.test(playerKeyParam) && !keys.includes(playerKeyParam)) {
-    keys.push(playerKeyParam);
+  // ── (a) Player mode: require verified signed-in user (prevents cross-user ticket IDOR) ──
+  if (!userId) {
+    return NextResponse.json(
+      { success: false, message: "Sign in required to view support tickets." },
+      { status: 401 }
+    );
   }
+
+  const keys = buildRecipientKeys({ userId, email });
 
   if (keys.length === 0) {
     return NextResponse.json({ success: true, mode: "player", tickets: [] });
@@ -193,17 +192,21 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Resolve the owning player key (server-authoritative): auth user first, then
-  // the phone number supplied by guest players for the WhatsApp booking flow.
+  // Resolve the owning player key strictly from verified identity
+  if (!userId) {
+    return NextResponse.json(
+      { success: false, message: "Sign in required to submit a support ticket." },
+      { status: 401 }
+    );
+  }
+
   const whatsapp = String(body.whatsapp || "").replace(/\D/g, "").slice(-10);
   const keys = buildRecipientKeys({ userId, whatsapp, email });
 
-  let playerKey = keys[0] || null;
-  const bodyPlayerKey = String(body.player_key || "").trim();
-  if (!playerKey && /^[uwe]:/.test(bodyPlayerKey)) playerKey = bodyPlayerKey;
+  const playerKey = keys[0] || null;
   if (!playerKey) {
     return NextResponse.json(
-      { success: false, message: "Sign in or provide a valid WhatsApp number to raise a ticket." },
+      { success: false, message: "Could not resolve verified player identity." },
       { status: 400 }
     );
   }

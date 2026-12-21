@@ -32,14 +32,14 @@ interface Caller {
   isAdmin: boolean;
 }
 
-async function resolveCaller(req: NextRequest): Promise<Caller> {
+async function resolveCaller(req: NextRequest, allowDeviceToken = true): Promise<Caller> {
   const svc = getServiceRoleSupabase();
 
   const authHeader = req.headers.get("authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   const deviceTok = req.nextUrl.searchParams.get("deviceToken") || req.headers.get("x-device-token") || "";
 
-  if (!token && deviceTok) {
+  if (!token && allowDeviceToken && deviceTok) {
     const decoded = verifyDeviceFeedToken(deviceTok);
     if (decoded) {
       return {
@@ -76,13 +76,9 @@ async function resolveCaller(req: NextRequest): Promise<Caller> {
     }
   }
 
-  const search = req.nextUrl.searchParams;
-  const qWhatsapp = search.get("whatsapp");
-  const qEmail = search.get("email");
-
+  // Only derive notification keys from verified session / DB-owned records (never unverified query params).
   const keys = new Set<string>();
   buildRecipientKeys({ userId, whatsapp: metaWhatsapp, email }).forEach((k) => keys.add(k));
-  buildRecipientKeys({ whatsapp: qWhatsapp, email: qEmail }).forEach((k) => keys.add(k));
 
   // Pull the wallet row & any squad registrations so phone-keyed notifications also appear for signed-in users.
   if (userId && svc) {
@@ -133,7 +129,10 @@ export async function GET(req: NextRequest) {
   const limited = await enforceRateLimit(req, { name: "notifications-get", limit: 90, windowMs: 60_000 });
   if (limited) return limited;
 
-  const caller = await resolveCaller(req);
+  const caller = await resolveCaller(req, false);
+  if (!caller.userId) {
+    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+  }
 
   // Once-per-day nudge for players (deduped; no cron needed).
   if (!caller.isAdmin) {
@@ -162,7 +161,10 @@ export async function POST(req: NextRequest) {
   const limited = await enforceRateLimit(req, { name: "notifications-post", limit: 40, windowMs: 60_000 });
   if (limited) return limited;
 
-  const caller = await resolveCaller(req);
+  const caller = await resolveCaller(req, false);
+  if (!caller.userId) {
+    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+  }
 
   let body: Record<string, unknown> = {};
   try {

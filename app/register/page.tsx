@@ -970,11 +970,21 @@ function PhaseBPaying({
     }
   };
 
-  // Immediately release slot in database when the 10-minute hold window expires
+  // Immediately release slot in database when the 10-minute hold window expires (never cancel already-paid orders)
   useEffect(() => {
     if (expired && order.order_id) {
-      supabase.from("registrations").update({ status: "cancelled" }).eq("order_id", order.order_id).then(() => {});
-      supabase.from("orders").update({ status: "cancelled" }).eq("id", order.order_id).then(() => {});
+      supabase
+        .from("registrations")
+        .update({ status: "cancelled" })
+        .eq("order_id", order.order_id)
+        .neq("status", "confirmed")
+        .then(() => {});
+      supabase
+        .from("orders")
+        .update({ status: "cancelled" })
+        .eq("id", order.order_id)
+        .neq("status", "paid")
+        .then(() => {});
       try { localStorage.removeItem("apex_active_booking_session"); } catch {}
     }
   }, [expired, order.order_id]);
@@ -1209,9 +1219,8 @@ function PhaseBPaying({
             .from("registrations")
             .select("*", { count: "exact", head: true })
             .eq("event_id", ev.id)
-            .neq("status", "cancelled");
-          const safeCount = Math.max(1, count || 1);
-          await supabase.from("events").update({ filled_slots: safeCount }).eq("id", ev.id);
+            .eq("status", "confirmed");
+          await supabase.from("events").update({ filled_slots: count || 0 }).eq("id", ev.id);
         }
       } catch {}
 

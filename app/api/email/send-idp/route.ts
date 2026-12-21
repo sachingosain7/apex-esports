@@ -11,6 +11,7 @@ import { buildRecipientKeys } from "@/lib/notificationTypes";
 import { ORG_NAME, SITE_DOMAIN } from "@/lib/config";
 import { parse3MatchIDP } from "@/lib/matchIdp";
 import { enforceRateLimit } from "@/lib/rateLimit";
+import { getVerifiedUser } from "@/lib/serverAuth";
 
 function shortVersionHash(input: string): string {
   let h = 2166136261;
@@ -98,41 +99,86 @@ export async function POST(req: NextRequest) {
 
     // ── Scenario A: Single-player self-email ("Send to my Gmail" on /my-tournaments) ──
     if (recipientEmail && typeof recipientEmail === "string" && recipientEmail.trim()) {
+      const caller = await getVerifiedUser(req);
+      if (!caller || !svc || !eventId) {
+        return NextResponse.json(
+          { success: false, message: "Sign in and a valid match lobby are required to email IDP." },
+          { status: caller ? 400 : 401 }
+        );
+      }
+
+      // Check admin or confirmed registration owned by caller (user_id or matching WhatsApp)
+      const { data: roleRows } = await svc
+        .from("admin_roles")
+        .select("role")
+        .eq("user_id", caller.userId)
+        .limit(1);
+      const isCallerAdmin = Boolean(roleRows && roleRows.length > 0);
+
+      if (!isCallerAdmin) {
+        const cleanWa = caller.whatsapp ? caller.whatsapp.replace(/\D/g, "").slice(-10) : "";
+        let hasConfirmed = false;
+        const { data: byUser } = await svc
+          .from("registrations")
+          .select("id")
+          .eq("event_id", eventId)
+          .eq("status", "confirmed")
+          .eq("user_id", caller.userId)
+          .limit(1);
+        if (byUser && byUser.length > 0) hasConfirmed = true;
+
+        if (!hasConfirmed && cleanWa.length === 10) {
+          const { data: byWa } = await svc
+            .from("registrations")
+            .select("id")
+            .eq("event_id", eventId)
+            .eq("status", "confirmed")
+            .in("whatsapp", [cleanWa, `+91${cleanWa}`, `91${cleanWa}`])
+            .limit(1);
+          if (byWa && byWa.length > 0) hasConfirmed = true;
+        }
+
+        if (!hasConfirmed) {
+          return NextResponse.json(
+            { success: false, message: "No confirmed slot found for this lobby." },
+            { status: 403 }
+          );
+        }
+      }
+
       let eventTitle = "Uprising Scrims Tournament";
       let eventMode = "Squad";
       let groupLink = whatsappGroupLink || null;
       let resolvedMatches: IdpMatchInfo[] = [];
 
-      if (eventId && svc) {
-        const { data: eventData } = await svc
-          .from("events")
-          .select("title, mode, room_id, room_password, idp_times, start_times, maps, whatsapp_group_link")
-          .eq("id", eventId)
-          .maybeSingle();
+      const { data: eventData } = await svc
+        .from("events")
+        .select("title, mode, room_id, room_password, idp_times, start_times, maps, whatsapp_group_link")
+        .eq("id", eventId)
+        .maybeSingle();
 
-        if (eventData) {
-          eventTitle = eventData.title;
-          eventMode = eventData.mode || "Squad";
-          if (!groupLink) groupLink = eventData.whatsapp_group_link;
-          const parsed = parse3MatchIDP({
-            roomId: eventData.room_id,
-            roomPassword: eventData.room_password,
-            idpTimes: eventData.idp_times,
-            startTimes: eventData.start_times,
-            maps: eventData.maps,
-          });
-          resolvedMatches = parsed.map((m) => ({
-            matchNumber: m.matchNumber,
-            map: m.map,
-            roomId: m.roomId || "PENDING",
-            roomPassword: m.password || "PENDING",
-            startTime: m.startTime,
-            idpTime: m.idpTime,
-          }));
-        }
+      if (eventData) {
+        eventTitle = eventData.title;
+        eventMode = eventData.mode || "Squad";
+        if (!groupLink) groupLink = eventData.whatsapp_group_link;
+        const parsed = parse3MatchIDP({
+          roomId: eventData.room_id,
+          roomPassword: eventData.room_password,
+          idpTimes: eventData.idp_times,
+          startTimes: eventData.start_times,
+          maps: eventData.maps,
+        });
+        resolvedMatches = parsed.map((m) => ({
+          matchNumber: m.matchNumber,
+          map: m.map,
+          roomId: m.roomId || "PENDING",
+          roomPassword: m.password || "PENDING",
+          startTime: m.startTime,
+          idpTime: m.idpTime,
+        }));
       }
 
-      if (customMatches && Array.isArray(customMatches) && customMatches.length > 0) {
+      if (isCallerAdmin && customMatches && Array.isArray(customMatches) && customMatches.length > 0) {
         resolvedMatches = customMatches;
       }
 

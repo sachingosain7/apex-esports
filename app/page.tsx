@@ -56,9 +56,15 @@ function parseMatch3IdpTime(startsAt?: string, idpTimes?: string | null): number
       if (meridiem === "PM" && hours < 12) hours += 12;
       if (meridiem === "AM" && hours === 12) hours = 0;
 
-      const d = new Date(startsAt);
-      d.setHours(hours, minutes, 0, 0);
-      return d.getTime();
+      const startMs = new Date(startsAt).getTime();
+      const istDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
+        new Date(startMs)
+      );
+      const hh = String(hours).padStart(2, "0");
+      const mm = String(minutes).padStart(2, "0");
+      let ms = new Date(`${istDate}T${hh}:${mm}:00+05:30`).getTime();
+      if (ms < startMs) ms += 24 * 60 * 60 * 1000;
+      return ms;
     }
   }
   return null;
@@ -1039,10 +1045,13 @@ export default function Home() {
     lastFetchAtRef.current = Date.now();
     const { data, error } = await supabase
       .from("events")
-      .select("*")
+      .select(
+        "id, kind, title, mode, maps, starts_at, idp_times, start_times, entry_fee_paise, early_bird_fee_paise, early_bird_slots, prize_pool_paise, prize_distribution, max_slots, filled_slots, status, is_published, archived_at, poster_url, is_slot_list_published, slot_range_start, custom_slot_assignments, slot_list_image_url, top_teams, final_points_table_url, created_at"
+      )
       .neq("status", "cancelled")
+      .is("archived_at", null)
       .or("is_published.is.null,is_published.eq.true")
-      .order("starts_at", { ascending: true })
+      .order("starts_at", { ascending: false })
       .limit(60);
 
     if (error) {
@@ -1101,7 +1110,7 @@ export default function Home() {
         const activeIds = currentEvs.map((e) => e.id).filter(Boolean);
         const query = supabase
           .from("registrations")
-          .select("event_id, team_name, whatsapp, status, slot_number, created_at")
+          .select("id, event_id, team_name, whatsapp, status, slot_number, created_at")
           .in("status", ["confirmed", "pending_approval"])
           .limit(400);
         const { data: directData } =
@@ -1111,6 +1120,7 @@ export default function Home() {
         if (directData && Array.isArray(directData)) {
           const currentEvs = eventsRef.current || [];
           combined = directData.map((r: {
+            id: string;
             event_id: string;
             team_name: string;
             whatsapp: string | null;
@@ -1122,7 +1132,9 @@ export default function Home() {
             const isPublished = Boolean(matchedEv?.is_slot_list_published);
             const customSlots = (matchedEv?.custom_slot_assignments as Record<string, number>) || {};
             const startSlot = (matchedEv?.slot_range_start as number) || 5;
-            const computedSlot = isPublished ? (r.slot_number || customSlots[r.team_name] || (startSlot + idx)) : null;
+            const computedSlot = isPublished
+              ? r.slot_number || customSlots[r.id] || customSlots[r.team_name] || startSlot + idx
+              : null;
 
             return {
               event_id: r.event_id,

@@ -32,9 +32,15 @@ function parseMatch3IdpTime(startsAt?: string, idpTimes?: string | null): number
       const meridiem = match[3]?.toUpperCase();
       if (meridiem === "PM" && hours < 12) hours += 12;
       if (meridiem === "AM" && hours === 12) hours = 0;
-      const d = new Date(startsAt);
-      d.setHours(hours, minutes, 0, 0);
-      return d.getTime();
+      const startMs = new Date(startsAt).getTime();
+      const istDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
+        new Date(startMs)
+      );
+      const hh = String(hours).padStart(2, "0");
+      const mm = String(minutes).padStart(2, "0");
+      let ms = new Date(`${istDate}T${hh}:${mm}:00+05:30`).getTime();
+      if (ms < startMs) ms += 24 * 60 * 60 * 1000;
+      return ms;
     }
   }
   return null;

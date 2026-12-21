@@ -336,6 +336,20 @@ export async function finalizeConfirmedCashfreeOrder(params: {
   const { supabaseOrderId, cashfreeOrderId, referenceId, amountPaise } = params;
   const utrValue = (referenceId || cashfreeOrderId).slice(0, 64);
 
+  // 0. Verify paid amount covers the Supabase order total before marking paid.
+  const { data: orderCheck } = await sb
+    .from("orders")
+    .select("id, total_paise, status")
+    .eq("id", supabaseOrderId)
+    .maybeSingle();
+
+  if (!orderCheck) {
+    throw new Error("Order not found.");
+  }
+  if (amountPaise < (orderCheck.total_paise ?? 0)) {
+    throw new Error("Paid amount is less than order total.");
+  }
+
   // 1. Upsert payment as approved (idempotent). Use a limited lookup (never .maybeSingle,
   //    which throws if more than one payment row exists for the order and would leave the
   //    order stuck as "pending" after a successful payment).

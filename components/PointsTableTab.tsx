@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { resolveGeminiKey } from "@/lib/gemini";
 import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
+import { authFetch } from "@/lib/authFetch";
 
 export function getBgmiPlacePoints(rank: number): number {
   switch (rank) {
@@ -142,7 +143,7 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
       setLoadingEvents(true);
       const { data, error } = await supabase
         .from("events")
-        .select("id, title, starts_at, prize_pool_paise, status")
+        .select("id, kind, title, starts_at, created_at, archived_at, prize_pool_paise, status")
         .order("starts_at", { ascending: false })
         .limit(30);
 
@@ -537,7 +538,7 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
     setSaving(true);
     try {
       // 1. Save match 1
-      await supabase.from("points_tables").upsert(
+      const { error: e1 } = await supabase.from("points_tables").upsert(
         {
           event_id: selectedEventId,
           match_number: 1,
@@ -547,9 +548,10 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
         },
         { onConflict: "event_id,match_number" }
       );
+      if (e1) throw e1;
 
       // 2. Save match 2
-      await supabase.from("points_tables").upsert(
+      const { error: e2 } = await supabase.from("points_tables").upsert(
         {
           event_id: selectedEventId,
           match_number: 2,
@@ -559,9 +561,10 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
         },
         { onConflict: "event_id,match_number" }
       );
+      if (e2) throw e2;
 
       // 3. Save match 3
-      await supabase.from("points_tables").upsert(
+      const { error: e3 } = await supabase.from("points_tables").upsert(
         {
           event_id: selectedEventId,
           match_number: 3,
@@ -571,9 +574,10 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
         },
         { onConflict: "event_id,match_number" }
       );
+      if (e3) throw e3;
 
       // 4. Update Event with Top 4 Winners & Final Points Table Image
-      await supabase
+      const { error: e4 } = await supabase
         .from("events")
         .update({
           top_teams: topTeams,
@@ -581,6 +585,7 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
           status: "completed",
         })
         .eq("id", selectedEventId);
+      if (e4) throw e4;
 
       // 5. Update local draft
       try {
@@ -699,7 +704,7 @@ export function PointsTableTab({ showToast }: PointsTableTabProps) {
         teamName: r.teamName,
       }));
 
-      const res = await fetch("/api/ai/parse-match-screenshot", {
+      const res = await authFetch("/api/ai/parse-match-screenshot", {
         method: "POST",
         headers,
         body: JSON.stringify({

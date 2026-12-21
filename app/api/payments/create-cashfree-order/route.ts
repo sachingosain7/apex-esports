@@ -166,13 +166,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const amountRupees = Math.max(1, Math.round((orderRow.total_paise || 3000) / 100));
+    const orderStatus = String(orderRow.status || "").toLowerCase();
+    if (["paid", "cancelled", "expired", "rejected"].includes(orderStatus)) {
+      return NextResponse.json(
+        { success: false, message: "This order is no longer payable." },
+        { status: 409 }
+      );
+    }
+
+    const amountRupees = Math.max(1, Number(((orderRow.total_paise || 3000) / 100).toFixed(2)));
     const phone =
       customerPhoneRaw.length === 10
         ? customerPhoneRaw
         : String(orderRow.whatsapp || "9999999999").replace(/\D/g, "").slice(-10) || "9999999999";
 
-    const cfOrderId = `upr_${orderRow.id}`;
+    const cfOrderId = `upr_${orderRow.id.slice(0, 24)}_${Date.now().toString(36)}`;
     const cfPayload = {
       order_id: cfOrderId,
       order_amount: amountRupees,

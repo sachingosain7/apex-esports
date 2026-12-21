@@ -104,14 +104,27 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const supabaseOrderId = String(
-      body?.orderId ||
-        tags.supabase_order_id ||
-        (cfOrderId.startsWith("upr_") ? cfOrderId.slice(4) : cfOrderId)
+    const expectedOrderId = String(
+      tags.supabase_order_id ||
+        (cfOrderId.startsWith("upr_") && cfOrderId.length === 40 ? cfOrderId.slice(4) : "")
     ).trim();
 
+    if (!expectedOrderId) {
+      return NextResponse.json(
+        { success: false, paid: true, message: "Missing Supabase order reference on Cashfree order." },
+        { status: 400 }
+      );
+    }
+
+    if (body?.orderId && String(body.orderId).trim() !== expectedOrderId) {
+      return NextResponse.json(
+        { success: false, message: "Order ID mismatch with Cashfree payment." },
+        { status: 400 }
+      );
+    }
+
     await finalizeConfirmedCashfreeOrder({
-      supabaseOrderId,
+      supabaseOrderId: expectedOrderId,
       cashfreeOrderId: cfOrderId,
       referenceId,
       amountPaise,
