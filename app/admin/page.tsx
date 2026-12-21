@@ -16,6 +16,10 @@ import { PointsTableTab } from "@/components/PointsTableTab";
 import { AdminCommsTab } from "@/components/AdminCommsTab";
 import { AdminUsersWalletTab } from "@/components/AdminUsersWalletTab";
 import { AdminPaymentQrPanel } from "@/components/AdminPaymentQrPanel";
+import { AdminOpsDashboard } from "@/components/AdminOpsDashboard";
+import AdminTicketsTab from "@/components/AdminTicketsTab";
+import { AdminPayoutsPanel } from "@/components/AdminPayoutsPanel";
+import { AdminAnalyticsTab } from "@/components/AdminAnalyticsTab";
 import { VoiceCallRequest, playAlertTone } from "@/lib/lobbyComms";
 import {
   getNext3AmIstMs,
@@ -37,7 +41,7 @@ import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 // ─────────────────────────────────────────────────────────────────────────────
 
 type UserRole = "owner" | "admin" | "moderator" | "finance";
-type AdminTab = "generator" | "lobbies" | "slots" | "payments" | "users_wallet" | "points" | "comms" | "roles" | "settings";
+type AdminTab = "dashboard" | "generator" | "lobbies" | "slots" | "payments" | "users_wallet" | "points" | "comms" | "tickets" | "payouts" | "analytics" | "roles" | "settings";
 
 type EventAdmin = {
   id: string;
@@ -116,6 +120,7 @@ const INTERVAL_OPTIONS = [
 ];
 
 const TABS: { id: AdminTab; label: string; icon: string; roles: UserRole[] }[] = [
+  { id: "dashboard", label: "Today's Ops", icon: "🎯", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "generator", label: "Bulk Generator", icon: "⚡", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "lobbies", label: "Live Lobbies & IDP", icon: "🎮", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "slots", label: "Slot & Squad Shift", icon: "🔄", roles: ["owner", "admin", "moderator", "finance"] },
@@ -123,6 +128,9 @@ const TABS: { id: AdminTab; label: string; icon: string; roles: UserRole[] }[] =
   { id: "users_wallet", label: "Users, Wallet & Bans", icon: "👥", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "points", label: "Points Table & Results", icon: "📊", roles: ["owner", "admin", "moderator", "finance"] },
   { id: "comms", label: "Match Chat & Voice", icon: "🎙️", roles: ["owner", "admin", "moderator"] },
+  { id: "tickets", label: "Disputes & Tickets", icon: "🎫", roles: ["owner", "admin", "moderator"] },
+  { id: "payouts", label: "Prize Payouts", icon: "💰", roles: ["owner", "admin", "finance"] },
+  { id: "analytics", label: "Analytics", icon: "📈", roles: ["owner", "admin", "finance"] },
   { id: "roles", label: "Role & Ownership", icon: "👑", roles: ["owner"] },
   { id: "settings", label: "Payment QR & Settings", icon: "🏦", roles: ["owner", "admin"] },
 ];
@@ -407,16 +415,17 @@ Instant UPI QR verification & automatic slot confirmation!`;
 • Teaming, cheating, or unauthorized slot hopping = IMMEDIATE PERMABAN!
 • Room will be started on time. Ready up immediately!`;
 
+const prizeDist = (event.prize_distribution ?? {}) as Record<string, string | number | undefined>;
   const resultsMessage = `🏆 *${ORG_NAME.toUpperCase()} — OFFICIAL TOURNAMENT RESULTS* 🏆
 ━━━━━━━━━━━━━━━━━━━━
 🎮 *Tournament:* ${event.title}
 💰 *Total Prize Pool:* ₹${(event.prize_pool_paise / 100).toFixed(0)}
 ━━━━━━━━━━━━━━━━━━━━
 👑 *TOP 4 WINNING SQUADS:*
-🥇 1st Place: ${(event.prize_distribution as any)?.first ? `₹${(event.prize_distribution as any).first}` : "Winner"}
-🥈 2nd Place: ${(event.prize_distribution as any)?.second ? `₹${(event.prize_distribution as any).second}` : "Runner Up"}
-🥉 3rd Place: ${(event.prize_distribution as any)?.third ? `₹${(event.prize_distribution as any).third}` : "3rd"}
-🏅 4th Place: ${(event.prize_distribution as any)?.fourth ? `₹${(event.prize_distribution as any).fourth}` : "4th"}
+🥇 1st Place: ${prizeDist.first ? `₹${prizeDist.first}` : "Winner"}
+🥈 2nd Place: ${prizeDist.second ? `₹${prizeDist.second}` : "Runner Up"}
+🥉 3rd Place: ${prizeDist.third ? `₹${prizeDist.third}` : "3rd"}
+🏅 4th Place: ${prizeDist.fourth ? `₹${prizeDist.fourth}` : "4th"}
 ━━━━━━━━━━━━━━━━━━━━
 ⚡ Full points table & screenshots verified!
 Prize money has been disbursed directly to winning captains. GG WP!`;
@@ -4292,7 +4301,7 @@ function LiveLobbiesTab({
             </div>
             <p className="text-sm text-slate-600 leading-relaxed font-medium">
               Are you sure you want to delete{" "}
-              <strong className="text-slate-900">"{deleteEventTarget.title}"</strong>? This will remove the lobby and all associated slot data.
+              <strong className="text-slate-900">&ldquo;{deleteEventTarget.title}&rdquo;</strong>? This will remove the lobby and all associated slot data.
             </p>
             {(regStats[deleteEventTarget.id]?.total || 0) > 0 && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 font-bold">
@@ -8047,8 +8056,9 @@ function AdminPageContent() {
   const searchParams = useSearchParams();
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userRoles, setUserRoles] = useState<UserRole[]>([]);
+  const [adminToken, setAdminToken] = useState<string>("");
   const [authLoading, setAuthLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<AdminTab>("generator");
+  const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [commsEventId, setCommsEventId] = useState<string | null>(null);
   const [commsDefaultSubTab, setCommsDefaultSubTab] = useState<"general" | "private" | "voice">("general");
   const [incomingCallAlert, setIncomingCallAlert] = useState<(VoiceCallRequest & { event_title?: string }) | null>(null);
@@ -8198,16 +8208,19 @@ function AdminPageContent() {
         .eq("user_id", user.id);
       const roles = (roleRows || []).map((r: { role: string }) => r.role as UserRole);
       setUserRoles(roles);
+      const { data: sessionData } = await supabase.auth.getSession();
+      setAdminToken(sessionData.session?.access_token || "");
       setAuthLoading(false);
 
       if (roles.includes("owner") || roles.includes("admin") || roles.includes("moderator") || roles.includes("finance")) {
         // Honor a notification deep-link (?tab=...) so tapping an alert lands on
-        // the exact workflow; otherwise default to the Bulk Generator.
+        // the exact workflow; otherwise land on the Today's Ops snapshot.
         const urlTab = new URLSearchParams(window.location.search).get("tab");
         if (urlTab && TABS.some((t) => t.id === urlTab)) {
           setActiveTab(urlTab as AdminTab);
         } else {
-          setActiveTab("generator");
+          // Land on the ops snapshot: it answers "what needs me now?" at a glance.
+          setActiveTab("dashboard");
         }
       }
 
@@ -8359,6 +8372,8 @@ function AdminPageContent() {
 
   const renderTab = () => {
     switch (activeTab) {
+      case "dashboard":
+        return <AdminOpsDashboard showToast={showToast} onNavigate={(tab) => setActiveTab(tab)} />;
       case "generator": return <BulkGeneratorTab showToast={showToast} />;
       case "lobbies":
         return (
@@ -8393,6 +8408,9 @@ function AdminPageContent() {
             initialSubTab={commsDefaultSubTab}
           />
         );
+      case "tickets": return <AdminTicketsTab adminToken={adminToken} showToast={showToast} />;
+      case "payouts": return <AdminPayoutsPanel adminToken={adminToken} showToast={showToast} />;
+      case "analytics": return <AdminAnalyticsTab adminToken={adminToken} />;
       case "roles": return <RoleManagerTab showToast={showToast} />;
       case "settings": return <AdminPaymentQrPanel showToast={showToast} />;
     }

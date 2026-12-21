@@ -6,6 +6,7 @@ import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { MatchIDPSection } from "@/components/MatchIDPSection";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
 import { LobbyCommsHub } from "@/components/LobbyCommsHub";
+import PlayerTicketsPanel from "@/components/PlayerTicketsPanel";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 import { useDeviceProfile } from "@/lib/deviceCompat";
@@ -31,7 +32,7 @@ type Registration = {
   room_password: string | null;
   whatsapp_group_link: string | null;
   team_name: string;
-  slot_number: number;
+  slot_number?: number;
   status: string;
   amount_paise: number;
   registered_at: string;
@@ -118,15 +119,16 @@ function RegistrationCard({
                 🏁 Past Match
               </span>
             )}
-            {reg.is_slot_list_published && reg.slot_number ? (
-              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-black text-indigo-900 font-mono shadow-2xs">
-                🎯 Official Slot #{reg.slot_number}
-              </span>
-            ) : (
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-800">
-                ✓ Slot Assigned &amp; Paid (Slot # releases when published)
-              </span>
-            )}
+            {isConfirmed &&
+              (reg.is_slot_list_published && reg.slot_number ? (
+                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-black text-indigo-900 font-mono shadow-2xs">
+                  🎯 Official Slot #{reg.slot_number}
+                </span>
+              ) : (
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-800">
+                  ✓ Slot Assigned &amp; Paid (Slot # releases when published)
+                </span>
+              ))}
             {reg.is_slot_list_published && reg.slot_list_image_url && (
               <button
                 type="button"
@@ -433,8 +435,8 @@ export default function MyTournamentsPage() {
                   const startSlot = (ev?.slot_range_start as number) || 5;
                   const isSlotPub = Boolean(ev?.is_slot_list_published);
                   const computedSlot = isSlotPub
-                    ? (r as any).slot_number || customSlots[r.id] || customSlots[r.team_name] || (startSlot + i)
-                    : null;
+                    ? (r as { slot_number?: number | null }).slot_number || customSlots[r.id] || customSlots[r.team_name] || (startSlot + i)
+                    : undefined;
 
                   return {
                     registration_id: r.id,
@@ -507,8 +509,8 @@ export default function MyTournamentsPage() {
                 const startSlot = (ev?.slot_range_start as number) || 5;
                 const isSlotPub = Boolean(ev?.is_slot_list_published);
                 const computedSlot = isSlotPub
-                  ? (r as any).slot_number || customSlots[r.id] || customSlots[r.team_name] || (startSlot + i)
-                  : null;
+                  ? (r as { slot_number?: number | null }).slot_number || customSlots[r.id] || customSlots[r.team_name] || (startSlot + i)
+                  : undefined;
 
                 return {
                   registration_id: r.id,
@@ -1189,6 +1191,16 @@ export default function MyTournamentsPage() {
           </div>
         )}
       </main>
+
+      {/* ── Support & Disputes — raise/track an issue (Phase 3.2) ── */}
+      <section className="mx-auto w-full max-w-3xl px-3 sm:px-6 pb-10">
+        <div className="rounded-3xl border border-white/10 bg-[#0A1128] p-4 sm:p-5 shadow-xl">
+          <PlayerTicketsPanel
+            title="Raise an issue / Dispute"
+            user={{ email: userEmail, whatsapp: waInput.replace(/\D/g, "").slice(-10) || null }}
+          />
+        </div>
+      </section>
 
       {/* ── Points Table Modal ── */}
       {pointsModalOpen && (

@@ -448,8 +448,8 @@ BEGIN
       public.notif_wallet_key(r.user_id, r.whatsapp, NULL), r.user_id,
       'lobby', 'points_published', '🏆 Result Published · Match ' || NEW.match_number,
       'The points table for ' || coalesce(v_title, 'your match') || ' (Match ' || NEW.match_number
-        || ') is out. Open the Points Table to see your rank & prize.',
-      '/my-tournaments', NEW.event_id, r.id, 'normal', false,
+        || ') is out. Tap to see your rank, WWCD and prize.',
+      '/results/' || NEW.event_id::text, NEW.event_id, r.id, 'normal', false,
       jsonb_build_object('match_number', NEW.match_number, 'event', v_title),
       'points:' || NEW.event_id::text || ':' || NEW.match_number::text || ':' || r.id::text);
   END LOOP;

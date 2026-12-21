@@ -157,7 +157,7 @@ export function AISupportBot() {
       if (text.toLowerCase().includes("whatsapp") || replyText.toLowerCase().includes("whatsapp")) {
         links.push({
           label: "💬 Open WhatsApp Chat",
-          href: `https://wa.me/91${SUPPORT_WHATSAPP}?text=Hello%20Uprising%20Support`,
+          href: `https://wa.me/${SUPPORT_WHATSAPP}?text=Hello%20Uprising%20Support`,
         });
       }
 
@@ -174,12 +174,12 @@ export function AISupportBot() {
       const errorMsg: ChatMessage = {
         id: `bot-${Date.now()}`,
         role: "bot",
-        text: `Network hiccup! For instant assistance, please chat directly with our host on WhatsApp at +91 ${SUPPORT_WHATSAPP}.`,
+        text: `Network hiccup! For instant assistance, please chat directly with our host on WhatsApp at +${SUPPORT_WHATSAPP}.`,
         timestamp: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
         links: [
           {
-            label: "💬 WhatsApp Host (+91 " + SUPPORT_WHATSAPP + ")",
-            href: `https://wa.me/91${SUPPORT_WHATSAPP}?text=Hello%20Uprising%20Support`,
+            label: "💬 WhatsApp Host (+" + SUPPORT_WHATSAPP + ")",
+            href: `https://wa.me/${SUPPORT_WHATSAPP}?text=Hello%20Uprising%20Support`,
           },
         ],
       };

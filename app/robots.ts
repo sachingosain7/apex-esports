@@ -7,7 +7,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin", "/api/*"],
+        disallow: ["/admin", "/api/", "/profile", "/comms", "/login"],
       },
       {
         userAgent: ["Bytespider", "CCBot", "ClaudeBot", "GPTBot", "anthropic-ai"],

@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { MatchIDPSection } from "@/components/MatchIDPSection";
 import { AppWalletPanel } from "@/components/AppWalletPanel";
+import { ReferEarnPanel } from "@/components/ReferEarnPanel";
 import { useDeviceProfile } from "@/lib/deviceCompat";
 import { formatPlayerId, formatPlayerUsername } from "@/lib/playerId";
 import {
@@ -164,15 +165,16 @@ function RegistrationCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
-            {reg.is_slot_list_published && reg.slot_number ? (
-              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-black text-indigo-900 font-mono shadow-2xs">
-                🎯 Official Slot #{reg.slot_number}
-              </span>
-            ) : (
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-800">
-                ✓ Slot Assigned &amp; Paid (Slot # releases before match)
-              </span>
-            )}
+            {isConfirmed &&
+              (reg.is_slot_list_published && reg.slot_number ? (
+                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-black text-indigo-900 font-mono shadow-2xs">
+                  🎯 Official Slot #{reg.slot_number}
+                </span>
+              ) : (
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-800">
+                  ✓ Slot Assigned &amp; Paid (Slot # releases before match)
+                </span>
+              ))}
             {reg.event_kind && (
               <span
                 className={`rounded-md border px-2 py-0.5 text-[10px] font-black tracking-wider uppercase ${
@@ -350,6 +352,7 @@ export default function ProfilePage() {
   };
 
   const loadRegistrations = useCallback(async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let regData: any[] = [];
     let loadFailed = false;
     setErr(null);
@@ -970,6 +973,9 @@ export default function ProfilePage() {
           teamName={profile.squadName}
           isDark={device.isNativeApp}
         />
+
+        {/* ── Refer & Earn: invite link + non-withdrawable bonus credit ── */}
+        {userEmail && <ReferEarnPanel />}
 
         {err && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-600 font-bold flex items-center justify-between gap-3">

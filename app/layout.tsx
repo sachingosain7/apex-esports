@@ -5,6 +5,14 @@ import { AISupportBot } from "@/components/AISupportBot";
 import { GlobalVoiceProvider } from "@/components/GlobalVoiceProvider";
 import { NativeAppShell } from "@/components/NativeAppShell";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
+import MotionLayer from "@/components/MotionLayer";
+
+/**
+ * Motion is ON by default and can be disabled without a code change by setting
+ * NEXT_PUBLIC_MOTION=off in the environment. Reduced-motion users always get the
+ * static experience regardless of this value.
+ */
+const MOTION_FLAG = process.env.NEXT_PUBLIC_MOTION ?? "on";
 
 export const viewport: Viewport = {
   themeColor: "#0A1128",
@@ -73,7 +81,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var ua=navigator.userAgent||"";var sp=new URLSearchParams(location.search);var q=sp.get("native");if(q==="1")sessionStorage.setItem("upr_native_mode","1");else if(q==="0")sessionStorage.removeItem("upr_native_mode");if(/UprisingEsportsApp/i.test(ua)||!!window.UprisingNative||sessionStorage.getItem("upr_native_mode")==="1"){document.documentElement.setAttribute("data-native","true");}}catch(e){}})();`,
+            __html: `(function(){try{var ua=navigator.userAgent||"";var sp=new URLSearchParams(location.search);var q=sp.get("native");if(q==="1")sessionStorage.setItem("upr_native_mode","1");else if(q==="0")sessionStorage.removeItem("upr_native_mode");if(/UprisingEsportsApp/i.test(ua)||!!window.UprisingNative||sessionStorage.getItem("upr_native_mode")==="1"){document.documentElement.setAttribute("data-native","true");}var mf=${JSON.stringify(MOTION_FLAG)};var rm=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;document.documentElement.setAttribute("data-motion",(mf!=="off"&&!rm)?"on":"off");if(mf!=="off"&&!rm){window.__uprMotionFailsafe=setTimeout(function(){document.documentElement.setAttribute("data-motion-failsafe","1");},4000);} }catch(e){document.documentElement.setAttribute("data-motion","off");}})();`,
           }}
         />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -88,6 +96,7 @@ export default function RootLayout({
           <NativeAppShell>{children}</NativeAppShell>
           <AISupportBot />
           <NetworkStatusBanner />
+          <MotionLayer />
         </GlobalVoiceProvider>
       </body>
     </html>

@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { sendIdpEmail } from "@/lib/emailService";
 import { parse3MatchIDP } from "@/lib/matchIdp";
+import { awardReferralBonusForUsers } from "@/lib/referrals";
 
 export function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -355,6 +356,16 @@ export async function finalizeConfirmedCashfreeOrder(params: {
     if (typeof count === "number") {
       await sb.from("events").update({ filled_slots: count }).eq("id", evId);
     }
+  }
+
+  // 4. Referral earning: the first confirmed booking of a referred player credits
+  //    their referrer ₹5 non-withdrawable bonus. Idempotent + non-blocking.
+  try {
+    if (regRows && regRows.length > 0) {
+      await awardReferralBonusForUsers(getServiceRoleSupabase() || sb, regRows.map((r) => r.user_id));
+    }
+  } catch {
+    // Referral credit is best-effort; never block a confirmed payment.
   }
 
   // Automatic IDP Email Drop if Room Credentials are ALREADY live on confirmed event

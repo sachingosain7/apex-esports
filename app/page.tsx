@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { extractLobbyLabel } from "@/lib/matchIdp";
 import { PublicPointsTableModal } from "@/components/PublicPointsTableModal";
+import { WinnersWall } from "@/components/WinnersWall";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { SiteFooter } from "@/components/SiteFooter";
 import { InteractivePoster } from "@/components/InteractivePoster";
@@ -650,7 +651,8 @@ function EventCard({
 
   return (
     <div
-      className={`upr-pop-card flex flex-col gap-3 sm:gap-3.5 rounded-2xl border bg-white p-3.5 sm:p-5 w-full min-w-0 max-w-full overflow-hidden ${
+      data-tilt
+      className={`upr-pop-card relative flex flex-col gap-3 sm:gap-3.5 rounded-2xl border bg-white p-3.5 sm:p-5 w-full min-w-0 max-w-full overflow-hidden ${
         selected
           ? "border-amber-400 ring-2 ring-amber-400/30 shadow-xl"
           : "border-slate-200/90 hover:border-amber-300 shadow-sm"
@@ -1144,7 +1146,9 @@ export default function Home() {
     setRegs(combined);
   }, []);
 
-  loadRegsRef.current = loadRegs;
+  useEffect(() => {
+    loadRegsRef.current = loadRegs;
+  }, [loadRegs]);
 
   useEffect(() => {
     loadEvents();
@@ -1330,13 +1334,13 @@ export default function Home() {
       <header className="sticky top-0 z-30 border-b border-white/[0.08] upr-glass-nav text-white w-full safe-top">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-3 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4 w-full">
           {/* Brand Logo */}
-          <Link href="/" className="upr-logo-wrap flex items-center gap-2 text-base sm:text-xl font-black tracking-tight shrink min-w-0">
+          <Link href="/" className="upr-logo-wrap flex items-center gap-2 text-base sm:text-xl font-black tracking-tight shrink-0">
             <img
               src="/uprising-logo.jpg"
               alt={`${ORG_NAME} Logo`}
               className="upr-logo-motion w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover border border-amber-400/40 shrink-0"
             />
-            <span className="upr-logo-brand truncate">{ORG_NAME}</span>
+            <span className="upr-logo-brand whitespace-nowrap">{ORG_NAME}</span>
           </Link>
 
           {/* Desktop Navigation Links */}
@@ -1347,7 +1351,10 @@ export default function Home() {
             <Link href="/how-it-works" className="upr-pop-link hover:text-white transition-colors whitespace-nowrap">
               How it works
             </Link>
-            <Link href="/my-tournaments" className="upr-pop-link hover:text-white transition-colors flex items-center gap-1 whitespace-nowrap">
+            <Link href="/leaderboard" className="upr-pop-link hover:text-white transition-colors whitespace-nowrap">
+              Leaderboard
+            </Link>
+            <Link href="/my-tournaments" className="upr-pop-link hover:text-white transition-colors hidden xl:flex items-center gap-1 whitespace-nowrap">
               <span>🔑</span>
               <span>Room ID &amp; Password</span>
             </Link>
@@ -1356,7 +1363,7 @@ export default function Home() {
             </Link>
             <button
               onClick={() => setUtrModalOpen(true)}
-              className="upr-pop-link hover:text-[#FFB800] transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              className="upr-pop-link hover:text-[#FFB800] transition-colors hidden xl:flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <span>🔍</span>
               <span>Find My Room (UTR)</span>
@@ -1683,8 +1690,8 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-3 sm:px-6 relative z-10">
           <div className="max-w-3xl">
             {/* Live Squads locked pill */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/10 px-3.5 py-1 text-[11px] sm:text-sm font-bold text-[#FFB800] mb-4 backdrop-blur-xs">
-              <span className="w-2 h-2 rounded-full bg-[#FFB800] glow-pulse shrink-0" />
+            <div className="upr-kinetic inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/10 px-3.5 py-1 text-[11px] sm:text-sm font-bold text-[#FFB800] mb-4 backdrop-blur-xs">
+              <span className="upr-live-ring w-2 h-2 rounded-full bg-[#FFB800] glow-pulse shrink-0" />
               <span className="upr-tabular">
                 {totalLocked > 0
                   ? `${totalLocked} squads already locked in today`
@@ -1694,9 +1701,9 @@ export default function Home() {
 
             {/* Fluid 2026 Display Headline (scales seamlessly across 360px phones -> desktop) */}
             <h1 className="upr-fluid-h1 font-black text-white">
-              <span className="upr-pop-text">Pick a match.</span>
+              <span className="upr-pop-text upr-kinetic upr-kinetic-2">Pick a match.</span>
               <br />
-              <span className="upr-pop-text text-[#FFB800]">Lock your squad.</span>
+              <span className="upr-pop-text upr-kinetic upr-kinetic-3 text-[#FFB800]">Lock your squad.</span>
             </h1>
 
             <p className="mt-4 text-xs sm:text-base md:text-lg text-slate-300 leading-relaxed max-w-2xl font-normal">
@@ -1744,14 +1751,16 @@ export default function Home() {
           </div>
 
           {/* 2026 Live Telemetry Bar (Adapts cleanly: 2 cols on mobile, 4 cols on tablet/PC) */}
-          <div className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          <div data-reveal className="upr-stagger mt-8 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
             <div className="upr-pop-subcard rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-md px-3.5 py-3 flex items-center gap-3 min-w-0">
               <span className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 text-[#FFB800] flex items-center justify-center text-base shrink-0">
                 🎮
               </span>
               <div className="min-w-0">
                 <p className="text-sm sm:text-base font-black text-white upr-tabular truncate">
-                  {kindCounts.all} Lobbies
+                  <span data-countup={kindCounts.all} data-countup-suffix=" Lobbies">
+                    {kindCounts.all} Lobbies
+                  </span>
                 </p>
                 <p className="text-[10px] sm:text-[11px] text-slate-400 truncate">
                   Open &amp; upcoming
@@ -1820,7 +1829,7 @@ export default function Home() {
           )}
 
           {/* ── Feature Understanding & Quick Action Shortcuts Strip ── */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
+          <section data-reveal className="upr-reveal rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-widest text-blue-600">
@@ -2037,7 +2046,7 @@ export default function Home() {
           {/* ────────────────────────────────────────────────────────────────── */}
           {/* Section: Open Tournaments / Scrims */}
           {/* ────────────────────────────────────────────────────────────────── */}
-          <section id="tournaments" className="scroll-mt-24 space-y-4 min-w-0 w-full">
+          <section id="tournaments" data-reveal className="upr-reveal scroll-mt-24 space-y-4 min-w-0 w-full">
             <div className="flex items-center justify-between gap-3 min-w-0 w-full flex-wrap">
               <div className="min-w-0 flex-1">
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
@@ -2094,7 +2103,7 @@ export default function Home() {
           {/* ────────────────────────────────────────────────────────────────── */}
           {/* Section: Open Leagues (from Reference Screenshot 4) */}
           {/* ────────────────────────────────────────────────────────────────── */}
-          <section id="leagues" className="scroll-mt-24 space-y-4 pt-6 min-w-0 w-full">
+          <section id="leagues" data-reveal className="upr-reveal scroll-mt-24 space-y-4 pt-6 min-w-0 w-full">
             <div className="flex items-center justify-between gap-3 min-w-0 w-full">
               <div className="min-w-0 flex-1">
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
@@ -2130,10 +2139,19 @@ export default function Home() {
             </div>
 
             {events && leagues.length === 0 && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-                <p className="text-2xl mb-1">🏆</p>
-                <p className="text-slate-700 font-bold text-sm">No active leagues right now</p>
-                <p className="text-slate-400 text-xs mt-0.5">Next season announcement dropping soon!</p>
+              <div className="relative overflow-hidden rounded-2xl border border-amber-300/40 bg-gradient-to-br from-[#0A1128] to-[#141f3d] p-8 text-center shadow-sm">
+                <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-amber-400/15 blur-2xl" />
+                <p className="relative text-2xl mb-1">🏆</p>
+                <p className="relative text-white font-black text-sm sm:text-base">Next season is loading up</p>
+                <p className="relative text-slate-400 text-xs mt-1 max-w-md mx-auto">
+                  Multi-day majors with big prize pools &amp; finals streaming are dropping soon. Till then, jump into a daily scrim.
+                </p>
+                <a
+                  href="#tournaments"
+                  className="relative mt-4 inline-flex rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] px-5 py-2.5 text-xs font-black text-slate-950 transition-colors shadow-md"
+                >
+                  Play a daily scrim in the meantime →
+                </a>
               </div>
             )}
           </section>
@@ -2141,7 +2159,7 @@ export default function Home() {
           {/* ────────────────────────────────────────────────────────────────── */}
           {/* Section: "Already registered?" Quick Access Card */}
           {/* ────────────────────────────────────────────────────────────────── */}
-          <section className="pt-2">
+          <section data-reveal className="upr-reveal pt-2">
             <div className="upr-pop-card rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <span className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-lg flex items-center justify-center shrink-0">
@@ -2177,7 +2195,7 @@ export default function Home() {
           {/* ────────────────────────────────────────────────────────────────── */}
           {/* Section: "Paid but didn't get room details?" (Reference Screenshot 3) */}
           {/* ────────────────────────────────────────────────────────────────── */}
-          <section className="pt-6">
+          <section data-reveal className="upr-reveal pt-6">
             <div className="rounded-3xl bg-[#0D1836] text-white p-6 sm:p-8 shadow-xl border border-blue-900/50 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
               <div className="flex items-start gap-4">
                 <span className="w-12 h-12 rounded-2xl bg-[#FFB800] text-slate-950 font-black text-2xl flex items-center justify-center shrink-0 shadow-md shadow-amber-500/20">
@@ -2221,6 +2239,9 @@ export default function Home() {
               </div>
             </div>
           </section>
+
+          {/* 5b. Hall of Fame — recent champions from published standings (Phase 4.3) */}
+          <WinnersWall />
         </div>
       </main>
 

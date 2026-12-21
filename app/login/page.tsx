@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useCallback, useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
 import { useDeviceProfile } from "@/lib/deviceCompat";
+import { captureReferralFromUrl, claimStoredReferral } from "@/lib/referralClient";
 import Link from "next/link";
 
 function LoginForm() {
@@ -46,6 +47,36 @@ function LoginForm() {
       document.removeEventListener("visibilitychange", handleReset);
     };
   }, []);
+
+  // Capture ?ref=CODE and, if already signed in, record the referral.
+  useEffect(() => {
+    captureReferralFromUrl();
+    (async () => {
+      const { data } = await supabase.auth.getSession();
+      if (data.session) await claimStoredReferral();
+    })();
+  }, []);
+
+  const handleRedirectAfterLogin = useCallback(async () => {
+    // Record any pending referral (from a ?ref= invite link) before navigating.
+    await claimStoredReferral();
+    let redirect = nextUrl && nextUrl.startsWith("/") && !nextUrl.startsWith("//") ? nextUrl : null;
+    if (!redirect) {
+      const {
+        data: { user: currentUser },
+      } = await supabase.auth.getUser();
+      if (currentUser) {
+        const { data: roles } = await supabase
+          .from("admin_roles")
+          .select("role")
+          .eq("user_id", currentUser.id);
+        if (roles && roles.length > 0) {
+          redirect = "/admin";
+        }
+      }
+    }
+    window.location.href = redirect || "/";
+  }, [nextUrl]);
 
   // Process Email Verification / Magic Link / Recovery callbacks across Web & APK
   useEffect(() => {
@@ -220,26 +251,7 @@ function LoginForm() {
     return () => {
       listener.subscription.unsubscribe();
     };
-  }, [nextUrl, verificationConfirmedBanner]);
-
-  const handleRedirectAfterLogin = async () => {
-    let redirect = nextUrl && nextUrl.startsWith("/") && !nextUrl.startsWith("//") ? nextUrl : null;
-    if (!redirect) {
-      const {
-        data: { user: currentUser },
-      } = await supabase.auth.getUser();
-      if (currentUser) {
-        const { data: roles } = await supabase
-          .from("admin_roles")
-          .select("role")
-          .eq("user_id", currentUser.id);
-        if (roles && roles.length > 0) {
-          redirect = "/admin";
-        }
-      }
-    }
-    window.location.href = redirect || "/";
-  };
+  }, [nextUrl, verificationConfirmedBanner, handleRedirectAfterLogin]);
 
   // 1-Click Google Sign-In with auto-unfreeze protection
   const handleGoogleSignIn = async () => {

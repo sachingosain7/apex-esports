@@ -4,9 +4,13 @@ import {
   getCashfreeConfig,
   mutateUserWallet,
 } from "@/lib/cashfreeServer";
+import { enforceRateLimit } from "@/lib/rateLimit";
 
 export async function POST(req: NextRequest) {
   try {
+    const limited = await enforceRateLimit(req, { name: "cf-verify", limit: 30, windowMs: 60_000 });
+    if (limited) return limited;
+
     const cfg = getCashfreeConfig();
     if (!cfg.configured) {
       return NextResponse.json(
@@ -52,7 +56,8 @@ export async function POST(req: NextRequest) {
     }
 
     const paidTx = payments.find(
-      (p: any) => String(p?.payment_status || "").toUpperCase() === "SUCCESS"
+      (p: { payment_status?: string; payment_amount?: number; bank_reference?: string; cf_payment_id?: string | number }) =>
+        String(p?.payment_status || "").toUpperCase() === "SUCCESS"
     );
 
     if (!paidTx) {
@@ -69,7 +74,8 @@ export async function POST(req: NextRequest) {
     const isWalletRecharge = cfOrderId.startsWith("wal_") || tags.kind === "wallet_recharge";
 
     if (isWalletRecharge) {
-      const walletKey = tags.wallet_key || String(body?.walletKey || "");
+      // Trust only the server-signed order tag fetched directly from Cashfree (never client body).
+      const walletKey = String(tags.wallet_key || "");
       if (!walletKey) {
         return NextResponse.json(
           { success: false, paid: true, message: "Missing walletKey for recharge credit" },

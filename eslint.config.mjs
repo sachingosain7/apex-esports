@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "android/**",
     "next-env.d.ts",
+    // One-off local maintenance scripts (CommonJS, never bundled into the app).
+    "scratch/**",
   ]),
 ]);
 

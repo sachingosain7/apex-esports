@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getServiceRoleSupabase, resolveWalletKey } from "@/lib/cashfreeServer";
+import { enforceRateLimit } from "@/lib/rateLimit";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/account/delete
@@ -29,6 +30,9 @@ async function deleteQuietly(
 }
 
 export async function POST(req: NextRequest) {
+  const limited = await enforceRateLimit(req, { name: "account-delete", limit: 5, windowMs: 60_000 });
+  if (limited) return limited;
+
   const authHeader = req.headers.get("authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   if (!token) {

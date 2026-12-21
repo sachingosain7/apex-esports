@@ -7,13 +7,27 @@ import {
   resolveWalletKey,
 } from "@/lib/cashfreeServer";
 import { formatPlayerId } from "@/lib/playerId";
+import { enforceRateLimit } from "@/lib/rateLimit";
+import { getVerifiedUser, isAcceptableImageData } from "@/lib/serverAuth";
 
 export async function GET(req: NextRequest) {
   try {
+    const limited = await enforceRateLimit(req, { name: "wallet-get", limit: 90, windowMs: 60_000 });
+    if (limited) return limited;
+
+    // Identity comes ONLY from the verified session token, never from query params.
+    const caller = await getVerifiedUser(req);
+    if (!caller) {
+      return NextResponse.json(
+        { success: false, message: "Please sign in to view your wallet." },
+        { status: 401 }
+      );
+    }
+
     const sp = req.nextUrl.searchParams;
-    const userId = sp.get("userId");
-    const whatsapp = sp.get("whatsapp");
-    const email = sp.get("email");
+    const userId = caller.userId;
+    const whatsapp = caller.whatsapp;
+    const email = caller.email;
     const teamName = sp.get("teamName");
 
     const ban = await checkBanStatus({ userId, whatsapp, email, teamName });
@@ -64,16 +78,34 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const limited = await enforceRateLimit(req, { name: "wallet-post", limit: 20, windowMs: 60_000 });
+    if (limited) return limited;
+
+    const caller = await getVerifiedUser(req);
+    if (!caller) {
+      return NextResponse.json(
+        { success: false, message: "Please sign in again to continue." },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const action = String(body?.action || "");
 
     if (action === "request_withdraw") {
-      const userId = body?.userId ? String(body.userId) : null;
-      const email = body?.email ? String(body.email) : null;
-      const whatsapp = body?.whatsapp ? String(body.whatsapp) : null;
-      const teamName = body?.teamName ? String(body.teamName) : null;
+      const userId: string | null = caller.userId;
+      const email: string | null = caller.email;
+      const whatsapp: string | null =
+        caller.whatsapp || (body?.whatsapp ? String(body.whatsapp).replace(/\D/g, "").slice(-10) : null);
+      const teamName = body?.teamName ? String(body.teamName).trim().slice(0, 60) : null;
       const upiOrPaytm = String(body?.upiOrPaytm || "").trim();
       const qrImageUrl = body?.qrImageUrl ? String(body.qrImageUrl) : null;
+      if (!isAcceptableImageData(qrImageUrl)) {
+        return NextResponse.json(
+          { success: false, message: "QR image must be a PNG/JPG/WebP under ~600 KB." },
+          { status: 400 }
+        );
+      }
       const amountRupees = Number(body?.amountRupees || 0);
       const amountPaise = Math.round(amountRupees * 100);
 
@@ -153,12 +185,19 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "request_recharge") {
-      const userId = body?.userId ? String(body.userId) : null;
-      const email = body?.email ? String(body.email) : null;
-      const whatsapp = body?.whatsapp ? String(body.whatsapp) : null;
-      const teamName = body?.teamName ? String(body.teamName) : null;
+      const userId: string | null = caller.userId;
+      const email: string | null = caller.email;
+      const whatsapp: string | null =
+        caller.whatsapp || (body?.whatsapp ? String(body.whatsapp).replace(/\D/g, "").slice(-10) : null);
+      const teamName = body?.teamName ? String(body.teamName).trim().slice(0, 60) : null;
       const utrRaw = String(body?.utr || "").replace(/\s+/g, "").trim();
       const screenshotUrl = body?.screenshotUrl ? String(body.screenshotUrl) : null;
+      if (!isAcceptableImageData(screenshotUrl)) {
+        return NextResponse.json(
+          { success: false, message: "Screenshot must be a PNG/JPG/WebP under ~600 KB." },
+          { status: 400 }
+        );
+      }
       const amountRupees = Number(body?.amountRupees || 0);
       const amountPaise = Math.round(amountRupees * 100);
 

@@ -7,6 +7,35 @@ import {
   resolveWalletKey,
 } from "@/lib/cashfreeServer";
 import { formatPlayerId, formatPlayerUsername } from "@/lib/playerId";
+import { recordAdminAction } from "@/lib/auditLog";
+import { enforceRateLimit } from "@/lib/rateLimit";
+
+type WalletRow = {
+  wallet_key: string;
+  user_id?: string | null;
+  email?: string | null;
+  whatsapp?: string | null;
+  balance_paise?: number | null;
+};
+
+type DirectoryEntry = {
+  userId: string;
+  playerId: string;
+  username: string;
+  email: string;
+  provider: string;
+  displayName: string;
+  ign: string;
+  bgmiUid: string;
+  squadName: string;
+  whatsapp: string;
+  role: string;
+  createdAt: string;
+  lastSignInAt?: string | null;
+  walletKey: string;
+  balancePaise: number;
+  isBanned: boolean;
+};
 
 async function requireAdminCaller(req: NextRequest) {
   const authHeader = req.headers.get("authorization") || "";
@@ -44,6 +73,9 @@ async function requireAdminCaller(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const limited = await enforceRateLimit(req, { name: "admin-users-wallet-get", limit: 60, windowMs: 60_000 });
+  if (limited) return limited;
+
   const auth = await requireAdminCaller(req);
   if (!auth.ok) {
     return NextResponse.json({ success: false, message: auth.error }, { status: 401 });
@@ -74,8 +106,8 @@ export async function GET(req: NextRequest) {
     rechargeRequests = rr || [];
   } catch {}
 
-  const wallets = walletsRes.data || [];
-  const walletMap = new Map<string, any>();
+  const wallets = (walletsRes.data || []) as WalletRow[];
+  const walletMap = new Map<string, WalletRow>();
   wallets.forEach((w) => walletMap.set(w.wallet_key, w));
 
   const bans = bansRes.data || [];
@@ -84,7 +116,7 @@ export async function GET(req: NextRequest) {
   );
 
   // 2. Load Supabase Auth users directory if service_role is available
-  const usersList: any[] = [];
+  const usersList: DirectoryEntry[] = [];
   let authUsersLoaded = false;
 
   if (svc) {
@@ -174,6 +206,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = await enforceRateLimit(req, { name: "admin-users-wallet-post", limit: 40, windowMs: 60_000 });
+  if (limited) return limited;
+
   const auth = await requireAdminCaller(req);
   if (!auth.ok) {
     return NextResponse.json({ success: false, message: auth.error }, { status: 401 });
@@ -263,6 +298,15 @@ export async function POST(req: NextRequest) {
         await sb.from("events").update({ filled_slots: count }).eq("id", eventId);
       }
 
+      await recordAdminAction({
+        sb,
+        adminEmail: auth.adminEmail,
+        action: "grant_lobby_access",
+        target: `${eventId}:${whatsappRaw}`,
+        detail: { eventId, eventTitle: ev.title, teamName, whatsapp: whatsappRaw, slotNumber, amountPaise, grantRef, note },
+        req,
+      });
+
       return NextResponse.json({
         success: true,
         message: `Granted instant confirmed access to "${teamName}" in ${ev.title} (ref: ${grantRef})!`,
@@ -298,6 +342,15 @@ export async function POST(req: NextRequest) {
         deltaPaise: amountPaise,
         kind: creditKind,
         note: `${note} (by ${auth.adminEmail})`,
+      });
+
+      await recordAdminAction({
+        sb,
+        adminEmail: auth.adminEmail,
+        action: "credit_wallet",
+        target: walletKey,
+        detail: { walletKey, amountPaise, creditKind, note, balancePaise: res.balancePaise },
+        req,
       });
 
       return NextResponse.json({
@@ -355,6 +408,15 @@ export async function POST(req: NextRequest) {
         note: `${note} (by ${auth.adminEmail})`,
       });
 
+      await recordAdminAction({
+        sb,
+        adminEmail: auth.adminEmail,
+        action: "debit_wallet",
+        target: walletKey,
+        detail: { walletKey, requestedPaise, seizeAll, note, balancePaise: res.balancePaise },
+        req,
+      });
+
       return NextResponse.json({
         success: true,
         balancePaise: res.balancePaise,
@@ -402,6 +464,15 @@ export async function POST(req: NextRequest) {
           processed_at: new Date().toISOString(),
         })
         .eq("id", rechargeId);
+
+      await recordAdminAction({
+        sb,
+        adminEmail: auth.adminEmail,
+        action: "process_recharge",
+        target: rechargeId,
+        detail: { rechargeId, decision, amountPaise: rReq.amount_paise, utr: rReq.utr, adminNote },
+        req,
+      });
 
       return NextResponse.json({
         success: true,
@@ -456,6 +527,15 @@ export async function POST(req: NextRequest) {
         })
         .eq("id", withdrawalId);
 
+      await recordAdminAction({
+        sb,
+        adminEmail: auth.adminEmail,
+        action: "process_withdrawal",
+        target: withdrawalId,
+        detail: { withdrawalId, decision, amountPaise: wReq.amount_paise, payoutUtr, adminNote },
+        req,
+      });
+
       return NextResponse.json({
         success: true,
         message:
@@ -491,12 +571,31 @@ export async function POST(req: NextRequest) {
         { onConflict: "identifier" }
       );
 
+      await recordAdminAction({
+        sb,
+        adminEmail: auth.adminEmail,
+        action: "ban_user",
+        target: norm,
+        detail: { identifierType, reason },
+        req,
+      });
+
       return NextResponse.json({ success: true, message: `Banned "${norm}".` });
     }
 
     if (action === "unban_user") {
       const banId = String(body?.banId || "");
       await sb.from("banned_users").update({ is_active: false }).eq("id", banId);
+
+      await recordAdminAction({
+        sb,
+        adminEmail: auth.adminEmail,
+        action: "unban_user",
+        target: banId,
+        detail: { banId },
+        req,
+      });
+
       return NextResponse.json({ success: true, message: "Ban lifted." });
     }
 

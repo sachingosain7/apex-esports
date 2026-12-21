@@ -6,6 +6,8 @@ import {
   getCashfreeConfig,
   resolveWalletKey,
 } from "@/lib/cashfreeServer";
+import { enforceRateLimit } from "@/lib/rateLimit";
+import { getVerifiedUser } from "@/lib/serverAuth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,14 +23,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const limited = await enforceRateLimit(req, { name: "cf-create-order", limit: 20, windowMs: 60_000 });
+    if (limited) return limited;
+
     const body = await req.json();
     const kind = body?.kind === "wallet_recharge" ? "wallet_recharge" : "lobby_booking";
-    const userId = body?.userId ? String(body.userId) : null;
+
+    // Wallet recharges credit a wallet, so the wallet owner must be the verified signed-in user.
+    const caller = await getVerifiedUser(req);
+    if (kind === "wallet_recharge" && !caller) {
+      return NextResponse.json(
+        { success: false, message: "Please sign in to recharge your wallet." },
+        { status: 401 }
+      );
+    }
+
+    const userId = kind === "wallet_recharge" ? caller!.userId : body?.userId ? String(body.userId) : null;
     const customerName = String(body?.teamName || body?.displayName || "Uprising Captain")
       .trim()
       .slice(0, 60);
-    const customerPhoneRaw = String(body?.whatsapp || "").replace(/\D/g, "").slice(-10);
-    const customerEmail = String(body?.email || "captain@uprisingesport.in").trim().toLowerCase();
+    const customerPhoneRaw = String(body?.whatsapp || caller?.whatsapp || "").replace(/\D/g, "").slice(-10);
+    const customerEmail = String(
+      (kind === "wallet_recharge" ? caller!.email : null) || body?.email || "captain@uprisingesport.in"
+    )
+      .trim()
+      .toLowerCase();
 
     const ban = await checkBanStatus({
       userId,
@@ -53,11 +72,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const walletKey = resolveWalletKey({
-        userId,
-        whatsapp: customerPhoneRaw,
-        email: customerEmail === "captain@uprisingesport.in" ? null : customerEmail,
-      });
+      const walletKey = resolveWalletKey({ userId });
       if (!walletKey) {
         return NextResponse.json(
           { success: false, message: "Sign in or save your WhatsApp number in Profile first." },

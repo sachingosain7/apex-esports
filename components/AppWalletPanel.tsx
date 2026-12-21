@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CASHFREE_LIVE_ENABLED, SUPPORT_WHATSAPP, UPI_PAYEE_NAME } from "@/lib/config";
 import { usePaymentSettings } from "@/lib/appSettings";
+import { authFetch } from "@/lib/authFetch";
 
 type WalletTx = {
   id: string;
@@ -132,7 +133,7 @@ export function AppWalletPanel({
       if (email) params.set("email", email);
       if (whatsapp) params.set("whatsapp", whatsapp);
 
-      const res = await fetch(`/api/wallet?${params.toString()}`, { cache: "no-store" });
+      const res = await authFetch(`/api/wallet?${params.toString()}`, { cache: "no-store" });
       const data = await res.json();
       if (data?.success) {
         setBalancePaise(Number(data.balancePaise) || 0);
@@ -202,7 +203,7 @@ export function AppWalletPanel({
     setRecharging(true);
     setStatusBanner(null);
     try {
-      const res = await fetch("/api/payments/create-cashfree-order", {
+      const res = await authFetch("/api/payments/create-cashfree-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -288,7 +289,7 @@ export function AppWalletPanel({
     setWithdrawing(true);
     setStatusBanner(null);
     try {
-      const res = await fetch("/api/wallet", {
+      const res = await authFetch("/api/wallet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -351,7 +352,7 @@ export function AppWalletPanel({
     setSubmittingManualRecharge(true);
     setStatusBanner(null);
     try {
-      const res = await fetch("/api/wallet", {
+      const res = await authFetch("/api/wallet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

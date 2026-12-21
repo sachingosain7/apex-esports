@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getServiceRoleSupabase } from "@/lib/cashfreeServer";
 import { buildRecipientKeys } from "@/lib/notificationTypes";
+import { enforceRateLimit } from "@/lib/rateLimit";
 import {
   ensureDailyNudges,
   listNotifications,
@@ -98,6 +99,9 @@ async function resolveCaller(req: NextRequest): Promise<Caller> {
 }
 
 export async function GET(req: NextRequest) {
+  const limited = await enforceRateLimit(req, { name: "notifications-get", limit: 90, windowMs: 60_000 });
+  if (limited) return limited;
+
   const caller = await resolveCaller(req);
 
   // Once-per-day nudge for players (deduped; no cron needed).
@@ -119,6 +123,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = await enforceRateLimit(req, { name: "notifications-post", limit: 40, windowMs: 60_000 });
+  if (limited) return limited;
+
   const caller = await resolveCaller(req);
 
   let body: Record<string, unknown> = {};

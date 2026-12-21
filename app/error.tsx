@@ -53,7 +53,7 @@ export default function ErrorBoundary({
             Return to {ORG_NAME} Public Lobbies
           </Link>
           <a
-            href={`https://wa.me/91${SUPPORT_WHATSAPP}?text=Hi+Host,+I+encountered+an+error+on+the+website.`}
+            href={`https://wa.me/${SUPPORT_WHATSAPP}?text=Hi+Host,+I+encountered+an+error+on+the+website.`}
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold pt-2"

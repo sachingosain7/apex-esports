@@ -21,11 +21,22 @@ export function resolveGeminiKey(clientProvidedKey?: string | null): string {
   return ACTIVE_GEMINI_API_KEY;
 }
 
+export interface GeminiResponseData {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{
+        text?: string;
+      }>;
+    };
+  }>;
+  error?: { message?: string };
+}
+
 export interface GeminiExecutionResult {
   ok: boolean;
   status: number;
   text: string;
-  data?: any;
+  data?: GeminiResponseData;
 }
 
 // In-memory 10-minute model cache eliminates redundant model-discovery network hops under high load

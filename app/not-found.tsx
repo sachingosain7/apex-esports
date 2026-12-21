@@ -45,7 +45,7 @@ export default function NotFound() {
           <p className="mt-6 text-xs text-slate-400">
             {ORG_NAME} · Questions?{" "}
             <a
-              href={`https://wa.me/91${SUPPORT_WHATSAPP}`}
+              href={`https://wa.me/${SUPPORT_WHATSAPP}`}
               target="_blank"
               rel="noopener noreferrer"
               className="text-[#FFB800] hover:underline font-bold"

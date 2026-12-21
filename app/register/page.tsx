@@ -16,6 +16,7 @@ import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { useDeviceProfile } from "@/lib/deviceCompat";
 import { loadLocalPlayerProfile } from "@/lib/playerProfile";
+import { authFetch } from "@/lib/authFetch";
 import { usePaymentSettings } from "@/lib/appSettings";
 
 // ─────────────────────────────────────────────
@@ -43,6 +44,7 @@ type OrderResult = {
   order_id: string;
   expires_at: string;
   total_paise: number;
+  bonus_discount_paise?: number;
 };
 
 type Phase = "details" | "paying" | "pending_verification" | "confirmed";
@@ -311,6 +313,38 @@ function PhaseADetails({
   }
 
   if (fetchError) {
+    // No lobby selected (e.g. someone opened /register directly, or the link
+    // lost its event ids). Don't strand them on a bare error — send them to the
+    // lobby list or to their existing booking instead.
+    if (fetchError.startsWith("No tournaments selected")) {
+      return (
+        <div className="flex flex-col items-center gap-4 py-10 text-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-[#D97706] text-2xl font-black">
+            🎮
+          </div>
+          <div>
+            <h2 className="text-lg font-black text-slate-900">Pick a lobby to get started</h2>
+            <p className="mt-1 text-xs text-slate-500 max-w-sm">
+              Choose an open scrim or tournament, then come back here to lock your squad and pay.
+            </p>
+          </div>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Link
+              href="/#tournaments"
+              className="rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] px-6 py-3 text-sm font-black text-slate-950 transition-colors shadow-md text-center"
+            >
+              Browse open lobbies →
+            </Link>
+            <Link
+              href="/my-tournaments"
+              className="rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-6 py-3 text-sm font-black text-slate-700 transition-colors text-center"
+            >
+              Already paid? Find my booking
+            </Link>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-center text-sm font-semibold text-red-700">
         {fetchError}
@@ -750,8 +784,13 @@ function PhaseBPaying({
       try {
         const existingStr = localStorage.getItem("apex_all_submissions");
         if (existingStr) {
-          const list = JSON.parse(existingStr);
-          const match = list.find((item: any) => item.utr === digits && item.order_id !== order.order_id);
+          const list = JSON.parse(existingStr) as Array<{
+            utr?: string;
+            order_id?: string;
+            teamName?: string;
+            team_name?: string;
+          }>;
+          const match = list.find((item) => item.utr === digits && item.order_id !== order.order_id);
           if (match) {
             setUtrValidationStatus("duplicate");
             setUtrErrorMessage(
@@ -815,7 +854,7 @@ function PhaseBPaying({
     setWalletBusy(true);
     setWalletMsg(null);
     try {
-      const res = await fetch("/api/wallet/pay-order", {
+      const res = await authFetch("/api/wallet/pay-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1312,6 +1351,15 @@ function PhaseBPaying({
           <span>Paste the 12-digit UTR below for Admin verification.</span>
         </div>
       </div>
+
+      {order.bonus_discount_paise ? (
+        <p className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700">
+          <span>🎁</span>
+          <span>
+            Referral bonus applied: −{formatINR(order.bonus_discount_paise)} (2.5% off this booking)
+          </span>
+        </p>
+      ) : null}
 
       {/* Registrations summary */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
@@ -1832,7 +1880,7 @@ function PhasePendingVerification({
       {/* Host WhatsApp support button for fast approvals */}
       <div className="space-y-2 pt-2">
         <a
-          href={`https://wa.me/91${SUPPORT_WHATSAPP}?text=Hi+Host,+I+submitted+my+UTR:+${utr}+for+Team:+${encodeURIComponent(
+          href={`https://wa.me/${SUPPORT_WHATSAPP}?text=Hi+Host,+I+submitted+my+UTR:+${utr}+for+Team:+${encodeURIComponent(
             teamName
           )}.+Please+approve+my+payment.`}
           target="_blank"
@@ -1840,7 +1888,7 @@ function PhasePendingVerification({
           className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm transition-colors shadow-md"
         >
           <span>💬</span>
-          <span>Need Instant Approval? WhatsApp Host (+91 {SUPPORT_WHATSAPP})</span>
+          <span>Need Instant Approval? WhatsApp Host (+{SUPPORT_WHATSAPP})</span>
         </a>
 
         {onBookAdditional && (
@@ -2145,10 +2193,22 @@ function RegisterContent() {
     try {
       const localSubsStr = localStorage.getItem("apex_all_submissions");
       if (localSubsStr) {
-        const localSubs = JSON.parse(localSubsStr);
-        const match = localSubs.find((s: any) =>
+        const localSubs = JSON.parse(localSubsStr) as Array<{
+          event_ids?: string[];
+          events?: Array<{ id?: string }>;
+          teamName?: string;
+          team_name?: string;
+          whatsapp?: string;
+          phone?: string;
+          status?: string;
+          pay_status?: string;
+          order_id?: string;
+          submittedAt?: string;
+          created_at?: string;
+        }>;
+        const match = localSubs.find((s) =>
           (Array.isArray(s.event_ids) && s.event_ids.includes(targetEventId)) ||
-          (Array.isArray(s.events) && s.events.some((e: any) => e.id === targetEventId))
+          (Array.isArray(s.events) && s.events.some((e) => e.id === targetEventId))
         );
         if (match) {
           setExistingRegistration({
@@ -2215,7 +2275,7 @@ function RegisterContent() {
     if (uwa) p.set("whatsapp", uwa);
     if (!p.toString()) return;
     try {
-      const res = await fetch(`/api/wallet?${p.toString()}`, { cache: "no-store" });
+      const res = await authFetch(`/api/wallet?${p.toString()}`, { cache: "no-store" });
       const data = await res.json();
       if (data?.success) {
         setWalletBalancePaise(Number(data.balancePaise) || 0);
@@ -2413,10 +2473,29 @@ function RegisterContent() {
           }
         }
 
+        // Referral bonus discount (2.5% of the order, drawn from non-withdrawable
+        // bonus credit). Idempotent; a no-op for guests or zero bonus.
+        let bonusDiscountPaise = 0;
+        if (orderId) {
+          try {
+            const { data: bonusRes } = await supabase.rpc("apply_referral_bonus_to_order", {
+              p_order_id: orderId,
+            });
+            const bd = bonusRes as
+              | { success?: boolean; applied_paise?: number; total_paise?: number }
+              | null;
+            if (bd && typeof bd.total_paise === "number") totalPaise = bd.total_paise;
+            if (bd && typeof bd.applied_paise === "number") bonusDiscountPaise = bd.applied_paise;
+          } catch {
+            // Bonus is a bonus — it must never block a booking.
+          }
+        }
+
         const newOrder = {
           order_id: orderId,
           expires_at: expiresAt || new Date(Date.now() + 10 * 60 * 1000).toISOString(),
           total_paise: totalPaise,
+          bonus_discount_paise: bonusDiscountPaise,
         };
         setOrder(newOrder);
         setPhase("paying");

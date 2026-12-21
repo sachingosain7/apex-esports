@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { ORG_NAME, SUPPORT_WHATSAPP } from "@/lib/config";
+import { ORG_NAME, SITE_URL, SUPPORT_WHATSAPP } from "@/lib/config";
 import { getBgmiPlacePoints, TeamMatchScore, OverallTeamStanding } from "./PointsTableTab";
 import {
   formatDateChipLabel,
@@ -305,7 +306,8 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
       lines.push(`${medal} ${s.teamName}: ${s.totalPoints} PTS (${s.wwcd} WWCD · ${s.killPoints} Kills${adj})`);
     });
     lines.push(`━━━━━━━━━━━━━━━━━━━━━━━━`);
-    lines.push(`⚡ Official Results by ${ORG_NAME}`);
+    if (selectedEventId) lines.push(`⚡ Full results: ${SITE_URL}/results/${selectedEventId}`);
+    lines.push(`Official Results by ${ORG_NAME}`);
     return lines.join("\n");
   };
 
@@ -574,6 +576,16 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
                 </svg>
                 <span>Share</span>
               </button>
+              {selectedEventId && (
+                <Link
+                  href={`/results/${selectedEventId}`}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
+                  title="Open the full, shareable results page"
+                >
+                  <span>🔗</span>
+                  <span>Full page</span>
+                </Link>
+              )}
             </div>
           )}
         </div>

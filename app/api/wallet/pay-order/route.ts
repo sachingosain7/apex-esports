@@ -6,19 +6,34 @@ import {
   mutateUserWallet,
   resolveWalletKey,
 } from "@/lib/cashfreeServer";
+import { enforceRateLimit } from "@/lib/rateLimit";
+import { getVerifiedUser } from "@/lib/serverAuth";
 
 export async function POST(req: NextRequest) {
   try {
+    const limited = await enforceRateLimit(req, { name: "wallet-pay-order", limit: 15, windowMs: 60_000 });
+    if (limited) return limited;
+
+    // The wallet being charged is ALWAYS the verified signed-in user's wallet.
+    const caller = await getVerifiedUser(req);
+    if (!caller) {
+      return NextResponse.json(
+        { success: false, message: "Please sign in again to pay with your wallet." },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const orderId = String(body?.orderId || "").trim();
-    const userId = body?.userId ? String(body.userId) : null;
-    const whatsapp = body?.whatsapp ? String(body.whatsapp) : null;
-    const email = body?.email ? String(body.email) : null;
-    const teamName = body?.teamName ? String(body.teamName) : null;
+    const teamName = body?.teamName ? String(body.teamName).trim().slice(0, 60) : null;
 
     if (!orderId) {
       return NextResponse.json({ success: false, message: "Missing orderId" }, { status: 400 });
     }
+
+    const userId = caller.userId;
+    const email = caller.email;
+    const whatsapp = caller.whatsapp;
 
     const ban = await checkBanStatus({ userId, whatsapp, email, teamName });
     if (ban.banned) {
@@ -28,7 +43,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const walletKey = resolveWalletKey({ userId, whatsapp, email });
+    const walletKey = resolveWalletKey({ userId });
     if (!walletKey) {
       return NextResponse.json(
         { success: false, message: "Could not resolve your wallet account." },
@@ -43,12 +58,27 @@ export async function POST(req: NextRequest) {
 
     const { data: orderRow, error: ordErr } = await sb
       .from("orders")
-      .select("id, total_paise, status")
+      .select("id, total_paise, status, expires_at")
       .eq("id", orderId)
       .maybeSingle();
 
     if (ordErr || !orderRow) {
       return NextResponse.json({ success: false, message: "Order not found or expired." }, { status: 404 });
+    }
+
+    // Only a live, unpaid order can be paid. Prevents paying cancelled / expired holds.
+    const status = String(orderRow.status || "").toLowerCase();
+    if (status === "cancelled" || status === "expired" || status === "rejected") {
+      return NextResponse.json(
+        { success: false, message: "This slot hold has expired. Please start a new booking." },
+        { status: 409 }
+      );
+    }
+    if (orderRow.expires_at && status !== "paid" && new Date(orderRow.expires_at).getTime() < Date.now() - 60_000) {
+      return NextResponse.json(
+        { success: false, message: "This slot hold has expired. Please start a new booking." },
+        { status: 409 }
+      );
     }
 
     const amountPaise = Math.max(0, orderRow.total_paise || 0);
