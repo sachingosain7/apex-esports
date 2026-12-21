@@ -207,33 +207,21 @@ Good luck!
 }
 
 /**
- * Sends IDP Notification Email via available provider (Brevo, Resend, or Gmail web intent)
+ * Low-level server transactional email sender (Brevo or Resend).
  */
-export async function sendIdpEmail(
-  payload: IdpNotificationPayload,
-  options?: { bccEmails?: string[] }
-): Promise<SendIdpEmailResult> {
-  const subject = `🎮 [IDP RELEASED] ${payload.lobbyTitle} — Room ID & Password Live`;
-  const html = generateIdpHtmlEmail(payload);
-  const text = generateIdpPlainText(payload);
-
-  const bccParam =
-    options?.bccEmails && options.bccEmails.length > 0
-      ? `&bcc=${encodeURIComponent(options.bccEmails.join(","))}`
-      : "";
-
-  // Intent URLs for 1-click fallback (puts multi-captain list in BCC cleanly)
-  const gmailWebUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
-    payload.recipientEmail
-  )}${bccParam}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
-
-  const mailtoUrl = `mailto:${encodeURIComponent(payload.recipientEmail)}?subject=${encodeURIComponent(
-    subject
-  )}${bccParam}&body=${encodeURIComponent(text)}`;
-
+export async function sendTransactionalEmail(params: {
+  to: string;
+  toName?: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<{
+  sent: boolean;
+  provider: "brevo" | "resend" | null;
+  error?: string;
+}> {
   let lastError: string | undefined;
 
-  // 1. Try Brevo API if BREVO_API_KEY is configured (works with verified Gmail sender for free)
   const brevoApiKey = process.env.BREVO_API_KEY?.trim();
   if (brevoApiKey && brevoApiKey.length > 10) {
     const senderEmail =
@@ -250,20 +238,14 @@ export async function sendIdpEmail(
         },
         body: JSON.stringify({
           sender: { name: ORG_NAME, email: senderEmail },
-          to: [{ email: payload.recipientEmail, name: payload.teamName || "Squad Captain" }],
-          subject,
-          htmlContent: html,
-          textContent: text,
+          to: [{ email: params.to, name: params.toName || "Player" }],
+          subject: params.subject,
+          htmlContent: params.html,
+          textContent: params.text,
         }),
       });
       if (res.ok) {
-        return {
-          success: true,
-          provider: "brevo",
-          message: `IDP notification successfully emailed to ${payload.recipientEmail}!`,
-          gmailWebUrl,
-          mailtoUrl,
-        };
+        return { sent: true, provider: "brevo" };
       }
       const errBody = await res.text().catch(() => "");
       lastError = `Brevo ${res.status}: ${errBody.slice(0, 180)}`;
@@ -274,10 +256,8 @@ export async function sendIdpEmail(
     }
   }
 
-  // 2. Try Resend if RESEND_API_KEY is configured
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
   if (resendApiKey && resendApiKey.length > 10) {
-    // Note: Resend rejects unverified *.vercel.app domains; use EMAIL_FROM (verified custom domain) or onboarding@resend.dev
     const fromAddr =
       process.env.EMAIL_FROM?.trim() || `${ORG_NAME} <onboarding@resend.dev>`;
     try {
@@ -289,21 +269,14 @@ export async function sendIdpEmail(
         },
         body: JSON.stringify({
           from: fromAddr,
-          to: [payload.recipientEmail],
-          subject,
-          html,
-          text,
+          to: [params.to],
+          subject: params.subject,
+          html: params.html,
+          text: params.text,
         }),
       });
-
       if (res.ok) {
-        return {
-          success: true,
-          provider: "resend",
-          message: `IDP notification successfully emailed to ${payload.recipientEmail}!`,
-          gmailWebUrl,
-          mailtoUrl,
-        };
+        return { sent: true, provider: "resend" };
       }
       const errBody = await res.text().catch(() => "");
       lastError = `Resend ${res.status}: ${errBody.slice(0, 180)}`;
@@ -314,15 +287,59 @@ export async function sendIdpEmail(
     }
   }
 
-  // 3. Return client intent result so the admin/player can open Gmail with 1 click
+  return { sent: false, provider: null, error: lastError };
+}
+
+/**
+ * Sends IDP Notification Email via available provider (Brevo, Resend, or Gmail web intent)
+ */
+export async function sendIdpEmail(
+  payload: IdpNotificationPayload,
+  options?: { bccEmails?: string[] }
+): Promise<SendIdpEmailResult> {
+  const subject = `🎮 [IDP RELEASED] ${payload.lobbyTitle} — Room ID & Password Live`;
+  const html = generateIdpHtmlEmail(payload);
+  const text = generateIdpPlainText(payload);
+
+  const bccParam =
+    options?.bccEmails && options.bccEmails.length > 0
+      ? `&bcc=${encodeURIComponent(options.bccEmails.join(","))}`
+      : "";
+
+  const gmailWebUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+    payload.recipientEmail
+  )}${bccParam}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+
+  const mailtoUrl = `mailto:${encodeURIComponent(payload.recipientEmail)}?subject=${encodeURIComponent(
+    subject
+  )}${bccParam}&body=${encodeURIComponent(text)}`;
+
+  const tx = await sendTransactionalEmail({
+    to: payload.recipientEmail,
+    toName: payload.teamName || "Squad Captain",
+    subject,
+    html,
+    text,
+  });
+
+  if (tx.sent && tx.provider) {
+    return {
+      success: true,
+      provider: tx.provider,
+      message: `IDP notification successfully emailed to ${payload.recipientEmail}!`,
+      gmailWebUrl,
+      mailtoUrl,
+    };
+  }
+
   return {
     success: true,
     provider: "client_gmail_intent",
-    message: lastError
-      ? `Automatic email failed (${lastError}). Gmail 1-click draft prepared.`
+    message: tx.error
+      ? `Automatic email failed (${tx.error}). Gmail 1-click draft prepared.`
       : `Gmail draft prepared for ${payload.recipientEmail} (add BREVO_API_KEY or RESEND_API_KEY in Vercel for automatic background emails).`,
     gmailWebUrl,
     mailtoUrl,
-    error: lastError,
+    error: tx.error,
   };
 }
