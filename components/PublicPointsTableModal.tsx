@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SITE_URL, SUPPORT_WHATSAPP } from "@/lib/config";
 import { getBgmiPlacePoints, TeamMatchScore, OverallTeamStanding } from "./PointsTableTab";
 import { shareContent } from "@/lib/share";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 import {
   formatDateChipLabel,
   formatMonthLabel,
@@ -37,9 +38,9 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
   const [copied, setCopied] = useState(false);
 
   // 1. Fetch available tournaments & initialize Month -> Date -> Lobby cascade
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
+  const loadEventsList = useCallback(async (preserveSelection = false) => {
+    setLoading(true);
+    try {
       const { data } = await supabase
         .from("events")
         .select("id, title, starts_at, prize_pool_paise, final_points_table_url")
@@ -48,24 +49,31 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
 
       if (data && data.length > 0) {
         setEvents(data);
-        const todayDate = getTodayIstDateKey();
-        const todayMonth = getTodayIstMonthKey();
-        const todayEvents = data.filter((e) => getIstDateKey(e.starts_at) === todayDate);
-        if (todayEvents.length > 0) {
-          setSelectedMonth(todayMonth);
-          setSelectedDate(todayDate);
-          setSelectedEventId(todayEvents[0].id);
-        } else {
-          const latestDate = getIstDateKey(data[0].starts_at) || todayDate;
-          const latestMonth = getIstMonthKey(data[0].starts_at) || todayMonth;
-          setSelectedMonth(latestMonth);
-          setSelectedDate(latestDate);
-          setSelectedEventId(data[0].id);
+        if (!preserveSelection) {
+          const todayDate = getTodayIstDateKey();
+          const todayMonth = getTodayIstMonthKey();
+          const todayEvents = data.filter((e) => getIstDateKey(e.starts_at) === todayDate);
+          if (todayEvents.length > 0) {
+            setSelectedMonth(todayMonth);
+            setSelectedDate(todayDate);
+            setSelectedEventId(todayEvents[0].id);
+          } else {
+            const latestDate = getIstDateKey(data[0].starts_at) || todayDate;
+            const latestMonth = getIstMonthKey(data[0].starts_at) || todayMonth;
+            setSelectedMonth(latestMonth);
+            setSelectedDate(latestDate);
+            setSelectedEventId(data[0].id);
+          }
         }
       }
+    } finally {
       setLoading(false);
-    })();
+    }
   }, []);
+
+  useEffect(() => {
+    void loadEventsList(false);
+  }, [loadEventsList]);
 
   // Derive available Months & Dates dynamically
   const availableMonths = useMemo(() => {
@@ -128,48 +136,56 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
   };
 
   // 2. Fetch points table data for selected event
-  useEffect(() => {
-    if (!selectedEventId) return;
+  const loadTablesForEvent = useCallback(async (eventIdToLoad: string) => {
+    if (!eventIdToLoad) return;
+    let m1: TeamMatchScore[] = [];
+    let m2: TeamMatchScore[] = [];
+    let m3: TeamMatchScore[] = [];
 
-    (async () => {
-      let m1: TeamMatchScore[] = [];
-      let m2: TeamMatchScore[] = [];
-      let m3: TeamMatchScore[] = [];
+    try {
+      const { data: savedTables } = await supabase
+        .from("points_tables")
+        .select("match_number, data")
+        .eq("event_id", eventIdToLoad)
+        .eq("is_published", true);
 
+      if (savedTables && savedTables.length > 0) {
+        for (const st of savedTables) {
+          if (st.match_number === 1 && Array.isArray(st.data)) m1 = st.data;
+          if (st.match_number === 2 && Array.isArray(st.data)) m2 = st.data;
+          if (st.match_number === 3 && Array.isArray(st.data)) m3 = st.data;
+        }
+      }
+    } catch {}
+
+    // Check localStorage cache fallback
+    if (m1.length === 0) {
       try {
-        const { data: savedTables } = await supabase
-          .from("points_tables")
-          .select("match_number, data")
-          .eq("event_id", selectedEventId)
-          .eq("is_published", true);
-
-        if (savedTables && savedTables.length > 0) {
-          for (const st of savedTables) {
-            if (st.match_number === 1 && Array.isArray(st.data)) m1 = st.data;
-            if (st.match_number === 2 && Array.isArray(st.data)) m2 = st.data;
-            if (st.match_number === 3 && Array.isArray(st.data)) m3 = st.data;
-          }
+        const cached = localStorage.getItem(`apex_points_${eventIdToLoad}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          m1 = parsed.m1 || [];
+          m2 = parsed.m2 || [];
+          m3 = parsed.m3 || [];
         }
       } catch {}
+    }
 
-      // Check localStorage cache fallback
-      if (m1.length === 0) {
-        try {
-          const cached = localStorage.getItem(`apex_points_${selectedEventId}`);
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            m1 = parsed.m1 || [];
-            m2 = parsed.m2 || [];
-            m3 = parsed.m3 || [];
-          }
-        } catch {}
-      }
+    setMatch1(m1);
+    setMatch2(m2);
+    setMatch3(m3);
+  }, []);
 
-      setMatch1(m1);
-      setMatch2(m2);
-      setMatch3(m3);
-    })();
-  }, [selectedEventId]);
+  useEffect(() => {
+    void loadTablesForEvent(selectedEventId);
+  }, [selectedEventId, loadTablesForEvent]);
+
+  const handleRefreshPoints = useCallback(async () => {
+    await Promise.all([
+      loadEventsList(Boolean(selectedEventId)),
+      selectedEventId ? loadTablesForEvent(selectedEventId) : Promise.resolve(),
+    ]);
+  }, [loadEventsList, loadTablesForEvent, selectedEventId]);
 
   // Compute standings (including negative penalty deductions, restricted items, DQ, & victim compensation)
   const overallStandings: OverallTeamStanding[] = useMemo(() => {
@@ -346,12 +362,20 @@ export function PublicPointsTableModal({ onClose }: PublicPointsTableModalProps)
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors flex items-center justify-center cursor-pointer font-bold"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <RefreshCircleButton
+              onRefresh={handleRefreshPoints}
+              loading={loading}
+              tone="light"
+              title="Refresh live standings & points table"
+            />
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors flex items-center justify-center cursor-pointer font-bold"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         {/* Systematic 3-Step Filter: Step 1 Month -> Step 2 Date -> Step 3 Lobbies on that Date */}

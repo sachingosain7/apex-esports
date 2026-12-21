@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { ORG_NAME, SITE_URL } from "@/lib/config";
 import { getBgmiPlacePoints, type TeamMatchScore, type OverallTeamStanding } from "@/components/PointsTableTab";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 type ResultEvent = {
   id: string;
@@ -40,48 +41,45 @@ export function ResultsView({ eventId }: { eventId: string }) {
 
   const shareUrl = `${SITE_URL}/results/${eventId}`;
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const [{ data: ev }, { data: tables }] = await Promise.all([
-          supabase
-            .from("events")
-            .select("id, title, starts_at, prize_pool_paise, final_points_table_url")
-            .eq("id", eventId)
-            .maybeSingle(),
-          supabase
-            .from("points_tables")
-            .select("match_number, data")
-            .eq("event_id", eventId)
-            .eq("is_published", true),
-        ]);
+  const loadResults = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [{ data: ev }, { data: tables }] = await Promise.all([
+        supabase
+          .from("events")
+          .select("id, title, starts_at, prize_pool_paise, final_points_table_url")
+          .eq("id", eventId)
+          .maybeSingle(),
+        supabase
+          .from("points_tables")
+          .select("match_number, data")
+          .eq("event_id", eventId)
+          .eq("is_published", true),
+      ]);
 
-        if (cancelled) return;
-        setEvent((ev as ResultEvent) || null);
+      setEvent((ev as ResultEvent) || null);
 
-        let m1: TeamMatchScore[] = [];
-        let m2: TeamMatchScore[] = [];
-        let m3: TeamMatchScore[] = [];
-        for (const t of tables || []) {
-          if (t.match_number === 1 && Array.isArray(t.data)) m1 = t.data as TeamMatchScore[];
-          if (t.match_number === 2 && Array.isArray(t.data)) m2 = t.data as TeamMatchScore[];
-          if (t.match_number === 3 && Array.isArray(t.data)) m3 = t.data as TeamMatchScore[];
-        }
-        setMatch1(m1);
-        setMatch2(m2);
-        setMatch3(m3);
-      } catch {
-        if (!cancelled) setEvent(null);
-      } finally {
-        if (!cancelled) setLoading(false);
+      let m1: TeamMatchScore[] = [];
+      let m2: TeamMatchScore[] = [];
+      let m3: TeamMatchScore[] = [];
+      for (const t of tables || []) {
+        if (t.match_number === 1 && Array.isArray(t.data)) m1 = t.data as TeamMatchScore[];
+        if (t.match_number === 2 && Array.isArray(t.data)) m2 = t.data as TeamMatchScore[];
+        if (t.match_number === 3 && Array.isArray(t.data)) m3 = t.data as TeamMatchScore[];
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+      setMatch1(m1);
+      setMatch2(m2);
+      setMatch3(m3);
+    } catch {
+      setEvent(null);
+    } finally {
+      setLoading(false);
+    }
   }, [eventId]);
+
+  useEffect(() => {
+    void loadResults();
+  }, [loadResults]);
 
   const overallStandings: OverallTeamStanding[] = useMemo(() => {
     const map: Record<
@@ -226,9 +224,17 @@ export function ResultsView({ eventId }: { eventId: string }) {
             <span className="text-base">🎮</span>
             <span>{ORG_NAME}</span>
           </Link>
-          <Link href="/#tournaments" className="rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] px-3.5 py-2 text-xs font-black text-slate-950 transition-colors">
-            Play a scrim →
-          </Link>
+          <div className="flex items-center gap-2">
+            <RefreshCircleButton
+              onRefresh={loadResults}
+              loading={loading}
+              tone="dark"
+              title="Refresh standings & points table"
+            />
+            <Link href="/#tournaments" className="rounded-xl bg-[#FFB800] hover:bg-[#F59E0B] px-3.5 py-2 text-xs font-black text-slate-950 transition-colors">
+              Play a scrim →
+            </Link>
+          </div>
         </div>
 
         {/* Header */}

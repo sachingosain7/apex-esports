@@ -11,6 +11,7 @@ import PlayerTicketsPanel from "@/components/PlayerTicketsPanel";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
 import { useDeviceProfile } from "@/lib/deviceCompat";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 import {
   formatDateChipLabel,
   getIstDateKey,
@@ -178,13 +179,11 @@ function RegistrationCard({
               <span>Awaiting Admin Payment Approval</span>
             </div>
             {onRefresh && (
-              <button
-                type="button"
-                onClick={onRefresh}
-                className="text-[11px] font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer"
-              >
-                🔄 Refresh Status
-              </button>
+              <RefreshCircleButton
+                onRefresh={onRefresh}
+                tone="gold"
+                title="Refresh payment & IDP status"
+              />
             )}
           </div>
           <p className="text-xs text-amber-800 leading-relaxed">
@@ -1046,9 +1045,21 @@ export default function MyTournamentsPage() {
                           >
                             Active &amp; Upcoming Lobbies ({activeRegs.length})
                           </h2>
-                          <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold">
-                            ✓ Latest on Top
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold">
+                              ✓ Latest on Top
+                            </span>
+                            <RefreshCircleButton
+                              onRefresh={() =>
+                                mode === "utr"
+                                  ? performLookup(utrInput, null)
+                                  : performLookup(null, waInput)
+                              }
+                              loading={loading}
+                              tone={device.isNativeApp ? "dark" : "light"}
+                              title="Refresh bookings, slots & IDPs"
+                            />
+                          </div>
                         </div>
 
                         {activeRegs.map((reg, idx) => (

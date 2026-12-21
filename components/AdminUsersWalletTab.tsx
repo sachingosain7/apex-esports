@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 type DirectoryUser = {
   userId: string;
@@ -403,14 +404,13 @@ export function AdminUsersWalletTab({ showToast }: AdminUsersWalletTabProps) {
           >
             🗄️ Open Supabase Auth Users ↗
           </a>
-          <button
-            type="button"
-            onClick={loadAll}
-            disabled={loading}
-            className="rounded-xl bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 text-xs font-black cursor-pointer disabled:opacity-50"
-          >
-            {loading ? "Refreshing…" : "↻ Refresh"}
-          </button>
+          <RefreshCircleButton
+            onRefresh={loadAll}
+            loading={loading}
+            tone="light"
+            size="md"
+            title="Refresh users, wallets & bans"
+          />
         </div>
       </div>
 

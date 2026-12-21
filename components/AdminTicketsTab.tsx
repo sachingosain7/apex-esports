@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { ISSUE_TAG_META, type IssueTag } from "@/lib/lobbyComms";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 interface SupportTicket {
   id: string;
@@ -227,14 +228,13 @@ export default function AdminTicketsTab({ adminToken, showToast }: AdminTicketsT
           </select>
         </label>
 
-        <button
-          type="button"
-          onClick={loadTickets}
-          disabled={loading}
-          className="rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-white/80 transition-colors hover:bg-white/10 disabled:opacity-50"
-        >
-          {loading ? "Refreshing…" : "↻ Refresh"}
-        </button>
+        <RefreshCircleButton
+          onRefresh={loadTickets}
+          loading={loading}
+          tone="dark"
+          size="md"
+          title="Refresh support & escalation tickets"
+        />
       </div>
 
       {loadError && (

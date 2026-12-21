@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Phase 3.1 — Admin prize payout panel (approval-gated).
@@ -229,14 +230,15 @@ export function AdminPayoutsPanel({ adminToken, showToast }: AdminPayoutsPanelPr
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={() => loadPreview(eventId)}
-            disabled={!eventId || loadingPreview}
-            className="shrink-0 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-4 py-2.5 text-xs font-black text-white cursor-pointer disabled:opacity-40 motion-reduce:transition-none transition-colors"
-          >
-            {loadingPreview ? "Loading…" : "↻ Refresh Review"}
-          </button>
+          <RefreshCircleButton
+            onRefresh={async () => {
+              if (eventId) await loadPreview(eventId);
+            }}
+            loading={loadingPreview}
+            tone="dark"
+            size="md"
+            title="Refresh winner payouts review"
+          />
         </div>
       </div>
 

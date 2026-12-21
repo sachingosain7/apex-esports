@@ -8,6 +8,7 @@ import { AppWalletPanel } from "@/components/AppWalletPanel";
 import { ReferEarnPanel } from "@/components/ReferEarnPanel";
 import { useDeviceProfile } from "@/lib/deviceCompat";
 import { formatPlayerId, formatPlayerUsername } from "@/lib/playerId";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 import {
   formatDateChipLabel,
   formatMonthLabel,
@@ -993,31 +994,32 @@ export default function ProfilePage() {
           </div>
         )}
 
-        {/* Tab Filters */}
-        <div
-          className={`flex gap-1.5 p-1 rounded-2xl overflow-x-auto no-scrollbar ${
-            device.isNativeApp ? "bg-[#0E1730] border border-white/10" : "bg-slate-200/80"
-          }`}
-        >
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`shrink-0 flex-1 min-w-[76px] rounded-xl px-2.5 py-2 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
-                tab === t.key
-                  ? device.isNativeApp
-                    ? "bg-[#FFB800] text-slate-950 font-black shadow-sm"
-                    : "bg-white text-slate-950 font-black shadow-sm"
-                  : device.isNativeApp
-                  ? "text-slate-300 hover:text-white"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <span>{t.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+        {/* Tab Filters + Refresh */}
+        <div className="flex items-center gap-2">
+          <div
+            className={`flex-1 flex gap-1.5 p-1 rounded-2xl overflow-x-auto no-scrollbar ${
+              device.isNativeApp ? "bg-[#0E1730] border border-white/10" : "bg-slate-200/80"
+            }`}
+          >
+            {TABS.map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setTab(t.key)}
+                className={`shrink-0 flex-1 min-w-[76px] rounded-xl px-2.5 py-2 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
                   tab === t.key
-                    ? "bg-slate-950 text-[#FFB800]"
+                    ? device.isNativeApp
+                      ? "bg-[#FFB800] text-slate-950 font-black shadow-sm"
+                      : "bg-white text-slate-950 font-black shadow-sm"
+                    : device.isNativeApp
+                    ? "text-slate-300 hover:text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <span>{t.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+                    tab === t.key
+                      ? "bg-slate-950 text-[#FFB800]"
                     : device.isNativeApp
                     ? "bg-white/10 text-slate-300"
                     : "bg-slate-300/80 text-slate-700"
@@ -1027,6 +1029,13 @@ export default function ProfilePage() {
               </span>
             </button>
           ))}
+          </div>
+          <RefreshCircleButton
+            onRefresh={loadRegistrations}
+            tone={device.isNativeApp ? "dark" : "light"}
+            size="md"
+            title="Refresh my bookings, slots & IDPs"
+          />
         </div>
 
         {/* Systematic Month & Date Filter Bar (Defaults to Today IST; lets user pick ANY date like 12th) */}

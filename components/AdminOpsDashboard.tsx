@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 /**
  * Admin → "Today at a glance".
@@ -227,14 +228,13 @@ export function AdminOpsDashboard({
             {istTime(data.generatedAt)} IST
           </p>
         </div>
-        <button
-          onClick={() => load(false)}
-          disabled={refreshing}
-          className="px-3.5 py-2 rounded-xl text-xs font-black bg-white border border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition-colors disabled:opacity-60 cursor-pointer flex items-center gap-2"
-        >
-          <span className={refreshing ? "animate-spin inline-block" : "inline-block"}>⟳</span>
-          {refreshing ? "Refreshing" : "Refresh"}
-        </button>
+        <RefreshCircleButton
+          onRefresh={() => load(false)}
+          loading={refreshing}
+          tone="light"
+          size="md"
+          title="Refresh today's ops overview"
+        />
       </div>
 
       {!data.usingServiceRole && (

@@ -6,6 +6,7 @@ import { SUPPORT_WHATSAPP } from "@/lib/config";
 import { extractLobbyLabel } from "@/lib/matchIdp";
 import { InteractivePoster } from "@/components/InteractivePoster";
 import type { EventRow, FilterKind, PublicReg, SortMode } from "@/lib/lobbyTypes";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 const rupees = (p: number) => "₹" + Math.round(p / 100).toLocaleString("en-IN");
 
@@ -436,6 +437,7 @@ export function NativeHomeView({
   onOpenPointsModal,
   onViewPointsImage,
   onViewPoster,
+  onRefresh,
 }: {
   events: EventRow[] | null;
   regs: PublicReg[];
@@ -463,6 +465,7 @@ export function NativeHomeView({
   onOpenPointsModal: () => void;
   onViewPointsImage: (url: string) => void;
   onViewPoster: (poster: { url: string; title: string }) => void;
+  onRefresh?: () => void | Promise<unknown>;
 }) {
   // Featured spotlight card: highest-prize open lobby (or first available)
   const openEvents = (events || []).filter((e) => e.status === "open");
@@ -545,6 +548,13 @@ export function NativeHomeView({
 
       {/* 2. Quick Touch Utility Chips Rail */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        {onRefresh && (
+          <RefreshCircleButton
+            onRefresh={onRefresh}
+            tone="dark"
+            title="Refresh live lobbies & slots"
+          />
+        )}
         <button
           type="button"
           onClick={onOpenUtrModal}

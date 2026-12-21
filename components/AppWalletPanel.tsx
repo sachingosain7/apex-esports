@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CASHFREE_LIVE_ENABLED, SUPPORT_WHATSAPP, UPI_PAYEE_NAME } from "@/lib/config";
 import { usePaymentSettings } from "@/lib/appSettings";
 import { authFetch } from "@/lib/authFetch";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 type WalletTx = {
   id: string;
@@ -436,11 +437,19 @@ export function AppWalletPanel({
             </p>
           </div>
 
-          <div className={`border rounded-xl px-4 py-2.5 shrink-0 shadow-xs ${isDark ? "bg-[#060B19] border-amber-400/40" : "bg-white border-amber-300"}`}>
-            <span className="text-[10px] font-extrabold uppercase text-slate-400 block">Available Balance</span>
-            <span className="text-xl font-black text-emerald-500 font-mono">
-              {loading ? "…" : fmtINR(balancePaise)}
-            </span>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className={`border rounded-xl px-4 py-2.5 shadow-xs ${isDark ? "bg-[#060B19] border-amber-400/40" : "bg-white border-amber-300"}`}>
+              <span className="text-[10px] font-extrabold uppercase text-slate-400 block">Available Balance</span>
+              <span className="text-xl font-black text-emerald-500 font-mono">
+                {loading ? "…" : fmtINR(balancePaise)}
+              </span>
+            </div>
+            <RefreshCircleButton
+              onRefresh={fetchWallet}
+              loading={loading}
+              tone={isDark ? "dark" : "gold"}
+              title="Refresh wallet balance & payouts"
+            />
           </div>
         </div>
 

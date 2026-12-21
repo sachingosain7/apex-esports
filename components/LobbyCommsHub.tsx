@@ -29,6 +29,7 @@ import { useGlobalVoice } from "@/components/GlobalVoiceProvider";
 import { useDeviceProfile } from "@/lib/deviceCompat";
 import { buildVoiceShareText, openWhatsAppShare, shareContent } from "@/lib/share";
 import { SITE_URL } from "@/lib/config";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 export interface DiscordServerItem {
   id: string;
@@ -1181,6 +1182,19 @@ export function LobbyCommsHub({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <RefreshCircleButton
+                onRefresh={async () => {
+                  const [msgs, reqs] = await Promise.all([
+                    fetchLobbyMessages(eventId),
+                    fetchVoiceRequests(eventId),
+                  ]);
+                  setMessages(msgs);
+                  setVoiceRequests(reqs);
+                }}
+                tone="dark"
+                size="md"
+                title="Refresh chat & voice lounge"
+              />
               <button
                 type="button"
                 onClick={() => handleShareChannel(activeTab === "voice" ? "voice" : "general")}
@@ -1252,6 +1266,19 @@ export function LobbyCommsHub({
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
+              <RefreshCircleButton
+                onRefresh={async () => {
+                  const [msgs, reqs] = await Promise.all([
+                    fetchLobbyMessages(eventId),
+                    fetchVoiceRequests(eventId),
+                  ]);
+                  setMessages(msgs);
+                  setVoiceRequests(reqs);
+                }}
+                tone="dark"
+                size="md"
+                title="Refresh chat & voice lounge"
+              />
               <button
                 type="button"
                 onClick={handleToggleMic}

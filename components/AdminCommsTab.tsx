@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { VerifiedSquadSummary } from "@/lib/lobbyComms";
 import { LobbyCommsHub } from "@/components/LobbyCommsHub";
 import { isCompletedLobbyRemovedAfter3Am } from "@/lib/lobbyLifecycle";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 type CommsEventOption = {
   id: string;
@@ -168,17 +169,15 @@ export function AdminCommsTab({
               Select a match lobby below. Chats, screenshots, and voice calls stay strictly isolated to slot buyers of that match.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              loadEvents();
-              loadSquadsForLobby();
+          <RefreshCircleButton
+            onRefresh={async () => {
+              await Promise.all([loadEvents(), loadSquadsForLobby()]);
             }}
-            className="px-3 py-1.5 rounded-xl text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer flex items-center gap-1"
-          >
-            <span>🔄</span>
-            <span>Sync</span>
-          </button>
+            loading={loadingEvents || loadingSquads}
+            tone="light"
+            size="md"
+            title="Refresh lobbies & captain roster"
+          />
         </div>
 
         {/* Horizontal Touch-Friendly Lobby Pills */}

@@ -11,6 +11,7 @@ import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { SiteFooter } from "@/components/SiteFooter";
 import { InteractivePoster } from "@/components/InteractivePoster";
 import { NativeHomeView } from "@/components/NativeHomeView";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 import { useDeviceProfile } from "@/lib/deviceCompat";
 import type { EventRow, FilterKind, PublicReg, SortMode } from "@/lib/lobbyTypes";
 import { fetchPosterFallbackMap } from "@/lib/eventPosters";
@@ -1338,6 +1339,7 @@ export default function Home() {
           onOpenPointsModal={() => setPointsModalOpen(true)}
           onViewPointsImage={setPointsImageModal}
           onViewPoster={setPosterLightbox}
+          onRefresh={loadEvents}
         />
       ) : (
       <>
@@ -2019,6 +2021,12 @@ export default function Home() {
                   <option value="prize_desc">Prize: High → Low</option>
                   <option value="fee_asc">Entry: Low → High</option>
                 </select>
+                <RefreshCircleButton
+                  onRefresh={loadEvents}
+                  tone="light"
+                  size="md"
+                  title="Refresh live lobbies & slots"
+                />
               </div>
             </div>
 

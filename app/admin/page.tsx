@@ -38,6 +38,7 @@ import {
 import { resolveGeminiKey, ACTIVE_GEMINI_API_KEY } from "@/lib/gemini";
 import { PlayerNotificationBell } from "@/components/PlayerNotificationBell";
 import { buildGroupShareText, openWhatsAppShare, shareContent } from "@/lib/share";
+import { RefreshCircleButton } from "@/components/RefreshCircleButton";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -4803,6 +4804,13 @@ function LiveLobbiesTab({
           placeholder="Search lobbies by title or mode…"
           className="flex-1 bg-white border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 shadow-xs transition-colors"
         />
+        <RefreshCircleButton
+          onRefresh={loadEvents}
+          loading={loading}
+          tone="light"
+          size="md"
+          title="Refresh lobbies, slots & IDPs"
+        />
       </div>
 
       {filtered.length === 0 ? (
@@ -5879,10 +5887,21 @@ function SlotSquadShiftTab({
 
       {/* ── Active Lobby Selector Ribbon ── */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm space-y-2">
-        <label className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-          <span>🎮</span>
-          <span>Select Tournament Lobby to Manage:</span>
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+            <span>🎮</span>
+            <span>Select Tournament Lobby to Manage:</span>
+          </label>
+          <RefreshCircleButton
+            onRefresh={async () => {
+              await Promise.all([loadEvents(), loadActiveEventSquads()]);
+            }}
+            loading={loading || loadingSquads}
+            tone="light"
+            size="sm"
+            title="Refresh lobbies & squad slot allocations"
+          />
+        </div>
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
           {events.map((ev) => {
             const isSelected = ev.id === selectedEventId;
@@ -7346,6 +7365,13 @@ function PaymentsTab({
             >
               <span>{showRevenueBreakdown ? "▲ Hide Breakdown" : "▼ Expand Breakdown"}</span>
             </button>
+            <RefreshCircleButton
+              onRefresh={() => loadMasterData(false)}
+              loading={loading}
+              tone="dark"
+              size="md"
+              title="Refresh UTR payments & financial ledger"
+            />
           </div>
         </div>
 
