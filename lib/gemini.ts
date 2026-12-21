@@ -93,12 +93,41 @@ async function executeGroqFromGeminiPayload(
     return { role, content: contentItems };
   });
 
-  const groqModels = hasImages
+  let groqModels: string[] = hasImages
     ? [
         "meta-llama/llama-4-scout-17b-16e-instruct",
         "meta-llama/llama-4-maverick-17b-128e-instruct",
       ]
-    : ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+    : [
+        "llama-3.1-8b-instant",
+        "openai/gpt-oss-120b",
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "llama-3.3-70b-versatile",
+      ];
+
+  try {
+    const listRes = await fetch("https://api.groq.com/openai/v1/models", {
+      headers: { Authorization: `Bearer ${apiKey.trim()}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (listRes.ok) {
+      const listJson = (await listRes.json()) as {
+        data?: Array<{ id?: string; active?: boolean }>;
+      };
+      const live = (listJson.data || [])
+        .filter((m) => m.id && m.active !== false)
+        .map((m) => String(m.id))
+        .filter(
+          (id) => !/whisper|guard|tts|playai|orpheus|embed|safeguard|prompt-guard/i.test(id)
+        );
+      if (hasImages) {
+        const visionLive = live.filter((id) => /vision|llama-4|scout|maverick/i.test(id));
+        if (visionLive.length > 0) groqModels = visionLive;
+      } else if (live.length > 0) {
+        groqModels = live;
+      }
+    }
+  } catch {}
 
   let lastStatus = 500;
   let lastErrorText = "";
