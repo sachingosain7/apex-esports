@@ -48,13 +48,15 @@ BEGIN
 
   -- Auto-remove ALL daily scrim lobbies (open, live, completed, cancelled) from before 3:00 AM IST.
   -- Multi-day tournaments & leagues (kind IN ('tournament', 'league')) are NEVER touched!
+  -- Safety guard: created_at < v_cutoff_3am_ist prevents archiving a lobby created today.
   UPDATE events
   SET
     archived_at = COALESCE(archived_at, now()),
     is_published = false
   WHERE COALESCE(kind, 'scrim') = 'scrim'
     AND archived_at IS NULL
-    AND starts_at < v_cutoff_3am_ist;
+    AND starts_at < v_cutoff_3am_ist
+    AND created_at < v_cutoff_3am_ist;
 END;
 $$;
 

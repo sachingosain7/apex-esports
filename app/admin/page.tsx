@@ -27,7 +27,7 @@ import {
   isCompletedLobbyRemovedAfter3Am,
   syncAndRemoveCompletedLobbiesAfter3Am,
 } from "@/lib/lobbyLifecycle";
-import { getTodayIstDateKey } from "@/lib/dateFilter";
+import { getTodayIstDateKey, getYesterdayIstDateKey } from "@/lib/dateFilter";
 import {
   fetchPosterFallbackMap,
   loadCategoryDefaultPosters,
@@ -201,9 +201,38 @@ function calculateDefaultPrizes(totalRupees: number) {
 }
 
 function yesterday() {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return d.toISOString().split("T")[0];
+  return getYesterdayIstDateKey();
+}
+
+/** Converts an ISO timestamp into "YYYY-MM-DDTHH:mm" strictly in IST (Asia/Kolkata). */
+function isoToIstDateTimeLocal(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || "00";
+  const hh = get("hour") === "24" ? "00" : get("hour");
+  return `${get("year")}-${get("month")}-${get("day")}T${hh}:${get("minute")}`;
+}
+
+/** Parses "YYYY-MM-DDTHH:mm" as IST (+05:30) and returns a UTC ISO string (or null if invalid). */
+function istDateTimeLocalToIso(val: string): string | null {
+  if (!val) return null;
+  const trimmed = val.trim();
+  const withTz = /([zZ]|[+-]\d{2}:\d{2})$/.test(trimmed)
+    ? trimmed
+    : trimmed.length === 16
+    ? `${trimmed}:00+05:30`
+    : `${trimmed}+05:30`;
+  const d = new Date(withTz);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 function copyToClipboard(text: string) {
@@ -1942,8 +1971,10 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
   const [maxSlots, setMaxSlots] = useState("100");
   const [idpTimes, setIdpTimes] = useState("12:54 PM | 01:34 PM | 02:14 PM");
   const [startTimes, setStartTimes] = useState("01:00 PM | 01:40 PM | 02:20 PM");
+  const [hasManualSchedule, setHasManualSchedule] = useState(false);
   const [publishImmediately, setPublishImmediately] = useState(true);
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
   const [createdIds, setCreatedIds] = useState<string[]>([]);
 
   // Separate Event Poster State (Scrims vs Tournaments vs Leagues)
@@ -2315,16 +2346,22 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
   const activePreset = presets.find((p) => p.id === activePresetId) || null;
 
   const autoGenerateIDP = () => {
-    const times = previewLobbies.map((l) => l.startTime);
-    const idps = times.map((t) => subtractMinutes(t, 6));
-    setStartTimes(times.join(" | "));
-    setIdpTimes(idps.join(" | "));
-    showToast("Calculated IDP schedule (-6 min before matches)!", "success");
+    const m1 = firstTime || "13:00";
+    const m2 = addMinutes(m1, 40);
+    const m3 = addMinutes(m1, 80);
+    setStartTimes(`${formatTime12(m1)} | ${formatTime12(m2)} | ${formatTime12(m3)}`);
+    setIdpTimes(
+      `${formatTime12(subtractMinutes(m1, 6))} | ${formatTime12(subtractMinutes(m2, 6))} | ${formatTime12(subtractMinutes(m3, 6))}`
+    );
+    setHasManualSchedule(false);
+    showToast("Calculated 3-match schedule (+40m interval, IDP -6m before each match)!", "success");
   };
 
   const handleCreate = async () => {
+    if (creatingRef.current) return;
     if (previewLobbies.length === 0) return showToast("No lobbies to create", "error");
     if (selectedMaps.length === 0) return showToast("Select at least one map", "error");
+    creatingRef.current = true;
     setCreating(true);
     setCreatedIds([]);
     try {
@@ -2344,9 +2381,9 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
         const m3 = addMinutes(m1, 80);
         const autoStartStr = `${formatTime12(m1)} | ${formatTime12(m2)} | ${formatTime12(m3)}`;
         const autoIdpStr = `${formatTime12(subtractMinutes(m1, 6))} | ${formatTime12(subtractMinutes(m2, 6))} | ${formatTime12(subtractMinutes(m3, 6))}`;
-        const useCustomSchedule = previewLobbies.length === 1;
-        const startStr = useCustomSchedule && startTimes.trim() ? startTimes.trim() : autoStartStr;
-        const idpStr = useCustomSchedule && idpTimes.trim() ? idpTimes.trim() : autoIdpStr;
+        const preserveManual = hasManualSchedule || previewLobbies.length === 1;
+        const startStr = preserveManual && startTimes.trim() ? startTimes.trim() : autoStartStr;
+        const idpStr = preserveManual && idpTimes.trim() ? idpTimes.trim() : autoIdpStr;
 
         return {
           kind,
@@ -2449,6 +2486,7 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
     } catch (err: unknown) {
       showToast((err as Error).message || "Failed to create lobbies", "error");
     } finally {
+      creatingRef.current = false;
       setCreating(false);
     }
   };
@@ -2457,8 +2495,9 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
     setCloning(true);
     setCloneCount(null);
     try {
-      const startDay = new Date(`${cloneDate}T00:00:00.000Z`).toISOString();
-      const endDay = new Date(`${cloneDate}T23:59:59.999Z`).toISOString();
+      // Strict IST day range so overnight/early-morning lobbies are never missed or shifted
+      const startDay = new Date(`${cloneDate}T00:00:00+05:30`).toISOString();
+      const endDay = new Date(`${cloneDate}T23:59:59+05:30`).toISOString();
 
       const { data: sourceEvents, error: srcErr } = await supabase
         .from("events")
@@ -2467,15 +2506,17 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
         .lte("starts_at", endDay);
 
       if (!srcErr && sourceEvents && sourceEvents.length > 0) {
-        const todayStr = new Date().toISOString().split("T")[0];
+        const todayIst = getTodayIstDateKey();
         const newEvents = sourceEvents.map((ev) => {
-          const oldTime = ev.starts_at.includes("T") ? ev.starts_at.split("T")[1] : "12:00:00Z";
+          const istLocal = isoToIstDateTimeLocal(ev.starts_at);
+          const timePart = istLocal.includes("T") ? istLocal.split("T")[1] : "13:00";
+          const nextStartsIso = istDateTimeLocalToIso(`${todayIst}T${timePart}`) || ev.starts_at;
           return {
             kind: ev.kind,
             title: ev.title,
             mode: ev.mode,
             maps: ev.maps,
-            starts_at: `${todayStr}T${oldTime}`,
+            starts_at: nextStartsIso,
             idp_times: ev.idp_times,
             start_times: ev.start_times,
             entry_fee_paise: ev.entry_fee_paise,
@@ -3222,7 +3263,10 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">IDP Times (free-form / pipe separated)</label>
                   <input
                     value={idpTimes}
-                    onChange={(e) => setIdpTimes(e.target.value)}
+                    onChange={(e) => {
+                      setIdpTimes(e.target.value);
+                      setHasManualSchedule(true);
+                    }}
                     placeholder="07:24 PM | 08:04 PM"
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 transition-colors font-mono text-xs"
                   />
@@ -3231,12 +3275,20 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
                   <label className="block text-[10px] font-bold text-slate-500 mb-1">Start Times</label>
                   <input
                     value={startTimes}
-                    onChange={(e) => setStartTimes(e.target.value)}
+                    onChange={(e) => {
+                      setStartTimes(e.target.value);
+                      setHasManualSchedule(true);
+                    }}
                     placeholder="07:30 PM | 08:10 PM"
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 transition-colors font-mono text-xs"
                   />
                 </div>
               </div>
+              {previewLobbies.length > 1 && !hasManualSchedule && (
+                <p className="text-[10px] font-semibold text-slate-500">
+                  Batch mode: each lobby auto-spaces 3 matches (+40m each, IDP -6m) from its own start time. Edit above to override all.
+                </p>
+              )}
             </div>
 
             {/* Separate Event Poster Uploader (Scrims / Tournaments / Leagues) */}
@@ -3827,9 +3879,7 @@ function LiveLobbiesTab({
 
         let startsLocal = "";
         try {
-          const d = new Date(e.starts_at);
-          const offset = d.getTimezoneOffset() * 60000;
-          startsLocal = new Date(d.getTime() - offset).toISOString().slice(0, 16);
+          startsLocal = isoToIstDateTimeLocal(e.starts_at);
         } catch {
           startsLocal = "";
         }
@@ -4243,10 +4293,9 @@ function LiveLobbiesTab({
       };
 
       if (draft.starts_at) {
-        try {
-          updatePayload.starts_at = new Date(draft.starts_at).toISOString();
-        } catch {
-          // ignore
+        const parsedIso = istDateTimeLocalToIso(draft.starts_at);
+        if (parsedIso) {
+          updatePayload.starts_at = parsedIso;
         }
       }
 
@@ -6688,7 +6737,7 @@ function PaymentsTab({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `apex_revenue_ledger_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `apex_revenue_ledger_${getTodayIstDateKey()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -6737,7 +6786,7 @@ function PaymentsTab({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `apex_verified_squads_${new Date().toISOString().split("T")[0]}.csv`);
+    link.setAttribute("download", `apex_verified_squads_${getTodayIstDateKey()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
