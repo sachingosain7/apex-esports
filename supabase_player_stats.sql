@@ -212,7 +212,7 @@ ev_matches AS (
   SELECT
     pt.event_id,
     uprising_player_key(elem->>'teamName') AS player_key,
-    max(elem->>'teamName') AS team_name,
+    elem->>'teamName' AS team_name,
     coalesce((elem->>'rank')::int, 99) AS rank_no,
     coalesce((elem->>'kills')::int, 0) AS kills,
     coalesce((elem->>'disqualified')::boolean, false) AS dq
