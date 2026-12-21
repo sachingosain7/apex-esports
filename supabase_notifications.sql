@@ -253,8 +253,8 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   r record;
 BEGIN
-  -- Room ID & Password released
-  IF NEW.room_id IS DISTINCT FROM OLD.room_id
+  -- Room ID & Password released or updated (M1, M2, M3, or password correction)
+  IF (NEW.room_id IS DISTINCT FROM OLD.room_id OR NEW.room_password IS DISTINCT FROM OLD.room_password)
      AND coalesce(trim(NEW.room_id), '') <> ''
      AND NEW.room_id NOT ILIKE '%PENDING%' THEN
     FOR r IN SELECT id, user_id, whatsapp, team_name, slot_number
@@ -262,13 +262,18 @@ BEGIN
              WHERE event_id = NEW.id AND status = 'confirmed' LOOP
       PERFORM public.notif_push('user',
         public.notif_wallet_key(r.user_id, r.whatsapp, NULL), r.user_id,
-        'idp', 'idp_live', '🔑 Room ID & Password LIVE',
-        'Room credentials for ' || NEW.title || ' are out'
+        'idp', 'idp_live',
+        CASE
+          WHEN coalesce(trim(OLD.room_id), '') <> '' AND OLD.room_id NOT ILIKE '%PENDING%'
+            THEN '🔄 Room IDP Updated'
+          ELSE '🔑 Room ID & Password LIVE'
+        END,
+        'Room credentials for ' || NEW.title || ' are live'
           || CASE WHEN r.slot_number IS NOT NULL THEN ' · Slot #' || r.slot_number ELSE '' END
-          || '. Tap to copy the Room ID.',
+          || '. Tap to view & copy Room ID.',
         '/my-tournaments', NEW.id, r.id, 'high', false,
         jsonb_build_object('room_id', NEW.room_id, 'slot', r.slot_number, 'team', r.team_name),
-        'idp:' || NEW.id::text || ':' || r.id::text);
+        'idp:' || NEW.id::text || ':' || r.id::text || ':' || substr(md5(coalesce(NEW.room_id, '') || '|' || coalesce(NEW.room_password, '')), 1, 10));
     END LOOP;
   END IF;
 

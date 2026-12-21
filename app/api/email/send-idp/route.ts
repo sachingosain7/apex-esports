@@ -1,13 +1,69 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sendIdpEmail, IdpNotificationPayload, IdpMatchInfo } from "@/lib/emailService";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@supabase/supabase-js";
+import {
+  sendIdpEmail,
+  getEmailConfigStatus,
+  IdpNotificationPayload,
+  IdpMatchInfo,
+} from "@/lib/emailService";
+import { getServiceRoleSupabase } from "@/lib/cashfreeServer";
+import { buildRecipientKeys } from "@/lib/notificationTypes";
 import { ORG_NAME, SITE_DOMAIN } from "@/lib/config";
 import { parse3MatchIDP } from "@/lib/matchIdp";
 import { enforceRateLimit } from "@/lib/rateLimit";
 
+function shortVersionHash(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+async function verifyAdminCaller(req: NextRequest): Promise<{ ok: boolean; userId: string | null; error?: string }> {
+  const svc = getServiceRoleSupabase();
+  if (!svc) {
+    return { ok: false, userId: null, error: "Server service role key missing in Vercel." };
+  }
+
+  const authHeader = req.headers.get("authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) {
+    return { ok: false, userId: null, error: "Admin sign-in required for lobby IDP broadcast." };
+  }
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+  if (!url || !anonKey) {
+    return { ok: false, userId: null, error: "Supabase URL/anon config missing." };
+  }
+
+  const anon = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data } = await anon.auth.getUser(token);
+  const userId = data?.user?.id || null;
+  if (!userId) {
+    return { ok: false, userId: null, error: "Invalid or expired admin session." };
+  }
+
+  const { data: roleRows } = await svc
+    .from("admin_roles")
+    .select("role")
+    .eq("user_id", userId)
+    .limit(1);
+
+  if (!roleRows || roleRows.length === 0) {
+    return { ok: false, userId, error: "Admin privileges required." };
+  }
+
+  return { ok: true, userId };
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const limited = await enforceRateLimit(req, { name: "email-idp", limit: 6, windowMs: 60_000 });
+    const limited = await enforceRateLimit(req, { name: "email-idp", limit: 15, windowMs: 60_000 });
     if (limited) return limited;
 
     const body = await req.json();
@@ -18,65 +74,75 @@ export async function POST(req: NextRequest) {
       slotNumber,
       matches: customMatches,
       whatsappGroupLink,
-    } = body;
+      roomIdOverride,
+      roomPasswordOverride,
+    } = body as {
+      eventId?: string;
+      recipientEmail?: string;
+      teamName?: string;
+      slotNumber?: number | null;
+      matches?: IdpMatchInfo[];
+      whatsappGroupLink?: string | null;
+      roomIdOverride?: string | null;
+      roomPasswordOverride?: string | null;
+    };
 
-    if (!eventId && !customMatches) {
+    if (!eventId && (!customMatches || customMatches.length === 0)) {
       return NextResponse.json(
         { success: false, message: "Missing eventId or match credentials." },
         { status: 400 }
       );
     }
 
-    // 1. Fetch Event details if eventId provided
-    let eventTitle = "Uprising Scrims Tournament";
-    let eventMode = "Squad";
-    let groupLink = whatsappGroupLink || null;
-    let resolvedMatches: IdpMatchInfo[] = [];
+    const svc = getServiceRoleSupabase();
 
-    if (eventId) {
-      const { data: eventData } = await supabase
-        .from("events")
-        .select("title, mode, room_id, room_password, idp_times, start_times, maps, whatsapp_group_link")
-        .eq("id", eventId)
-        .single();
+    // ── Scenario A: Single-player self-email ("Send to my Gmail" on /my-tournaments) ──
+    if (recipientEmail && typeof recipientEmail === "string" && recipientEmail.trim()) {
+      let eventTitle = "Uprising Scrims Tournament";
+      let eventMode = "Squad";
+      let groupLink = whatsappGroupLink || null;
+      let resolvedMatches: IdpMatchInfo[] = [];
 
-      if (eventData) {
-        eventTitle = eventData.title;
-        eventMode = eventData.mode || "Squad";
-        if (!groupLink) groupLink = eventData.whatsapp_group_link;
+      if (eventId && svc) {
+        const { data: eventData } = await svc
+          .from("events")
+          .select("title, mode, room_id, room_password, idp_times, start_times, maps, whatsapp_group_link")
+          .eq("id", eventId)
+          .maybeSingle();
 
-        const parsed = parse3MatchIDP({
-          roomId: eventData.room_id,
-          roomPassword: eventData.room_password,
-          idpTimes: eventData.idp_times,
-          startTimes: eventData.start_times,
-          maps: eventData.maps,
-        });
-
-        resolvedMatches = parsed.map((m) => ({
-          matchNumber: m.matchNumber,
-          map: m.map,
-          roomId: m.roomId || "PENDING",
-          roomPassword: m.password || "PENDING",
-          startTime: m.startTime,
-          idpTime: m.idpTime,
-        }));
+        if (eventData) {
+          eventTitle = eventData.title;
+          eventMode = eventData.mode || "Squad";
+          if (!groupLink) groupLink = eventData.whatsapp_group_link;
+          const parsed = parse3MatchIDP({
+            roomId: eventData.room_id,
+            roomPassword: eventData.room_password,
+            idpTimes: eventData.idp_times,
+            startTimes: eventData.start_times,
+            maps: eventData.maps,
+          });
+          resolvedMatches = parsed.map((m) => ({
+            matchNumber: m.matchNumber,
+            map: m.map,
+            roomId: m.roomId || "PENDING",
+            roomPassword: m.password || "PENDING",
+            startTime: m.startTime,
+            idpTime: m.idpTime,
+          }));
+        }
       }
-    }
 
-    if (customMatches && Array.isArray(customMatches) && customMatches.length > 0) {
-      resolvedMatches = customMatches;
-    }
+      if (customMatches && Array.isArray(customMatches) && customMatches.length > 0) {
+        resolvedMatches = customMatches;
+      }
 
-    if (resolvedMatches.length === 0) {
-      return NextResponse.json(
-        { success: false, message: "No match IDP credentials found to email." },
-        { status: 400 }
-      );
-    }
+      if (resolvedMatches.length === 0) {
+        return NextResponse.json(
+          { success: false, message: "No match IDP credentials found to email." },
+          { status: 400 }
+        );
+      }
 
-    // 2. Scenario A: Single recipient email provided (e.g. user clicked "Send to my Gmail" on /my-tournaments)
-    if (recipientEmail && typeof recipientEmail === "string") {
       const payload: IdpNotificationPayload = {
         recipientEmail: recipientEmail.trim(),
         teamName: teamName || "Registered Squad",
@@ -91,78 +157,293 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(result);
     }
 
-    // 3. Scenario B: Batch broadcast to all verified captains for this lobby (Admin clicked "Email IDP to all captains")
-    const { data: regRows } = await supabase
+    // ── Scenario B: Admin Batch Push / Broadcast to Confirmed Captains + In-App Notifications ──
+    if (!eventId) {
+      return NextResponse.json(
+        { success: false, message: "eventId is required to push IDP notifications." },
+        { status: 400 }
+      );
+    }
+
+    const adminCheck = await verifyAdminCaller(req);
+    if (!adminCheck.ok || !svc) {
+      return NextResponse.json(
+        { success: false, message: adminCheck.error || "Unauthorized" },
+        { status: adminCheck.error?.includes("required for") ? 401 : 403 }
+      );
+    }
+
+    const { data: eventData, error: eventErr } = await svc
+      .from("events")
+      .select("id, title, mode, room_id, room_password, idp_times, start_times, maps, whatsapp_group_link")
+      .eq("id", eventId)
+      .maybeSingle();
+
+    if (eventErr || !eventData) {
+      return NextResponse.json(
+        { success: false, message: eventErr?.message || "Lobby not found." },
+        { status: 404 }
+      );
+    }
+
+    const effectiveRoomId = (roomIdOverride ?? eventData.room_id ?? "").toString();
+    const effectiveRoomPass = (roomPasswordOverride ?? eventData.room_password ?? "").toString();
+    const groupLink = whatsappGroupLink ?? eventData.whatsapp_group_link ?? null;
+
+    const parsed = parse3MatchIDP({
+      roomId: effectiveRoomId,
+      roomPassword: effectiveRoomPass,
+      idpTimes: eventData.idp_times,
+      startTimes: eventData.start_times,
+      maps: eventData.maps,
+    });
+
+    const resolvedMatches: IdpMatchInfo[] =
+      customMatches && Array.isArray(customMatches) && customMatches.length > 0
+        ? customMatches
+        : parsed.map((m) => ({
+            matchNumber: m.matchNumber,
+            map: m.map,
+            roomId: m.roomId || "PENDING",
+            roomPassword: m.password || "PENDING",
+            startTime: m.startTime,
+            idpTime: m.idpTime,
+          }));
+
+    const hasRealRoomId = parsed.some(
+      (m) => m.roomId && m.roomId.trim() !== "" && !m.roomId.toUpperCase().includes("PENDING")
+    );
+
+    const { data: regRows } = await svc
       .from("registrations")
       .select("id, team_name, whatsapp, slot_number, status, user_id")
       .eq("event_id", eventId)
-      .neq("status", "cancelled");
+      .eq("status", "confirmed");
 
-    const recipients: { email: string; teamName: string; slotNumber: number | null }[] = [];
+    const confirmedSquads = (regRows || []) as {
+      id: string;
+      team_name: string;
+      whatsapp: string | null;
+      slot_number: number | null;
+      status: string;
+      user_id: string | null;
+    }[];
 
-    if (regRows && regRows.length > 0) {
-      for (const r of regRows) {
-        // Look up email if user_id linked
-        let email = "";
-        if (r.user_id) {
-          try {
-            const { data: userData } = await supabase.auth.admin.getUserById(r.user_id);
-            if (userData?.user?.email) {
-              email = userData.user.email;
-            }
-          } catch {}
+    const emailConfig = getEmailConfigStatus();
+    const versionHash = shortVersionHash(`${effectiveRoomId}|${effectiveRoomPass}`);
+    const recipientsMap = new Map<
+      string,
+      { email: string; teamName: string; slotNumber: number | null }
+    >();
+
+    let inAppNotifiedCount = 0;
+
+    for (const r of confirmedSquads) {
+      let email = "";
+
+      // 1. Resolve from Supabase Auth user if user_id is linked
+      if (r.user_id) {
+        try {
+          const { data: userData } = await svc.auth.admin.getUserById(r.user_id);
+          if (userData?.user?.email) {
+            email = userData.user.email.trim().toLowerCase();
+          }
+        } catch {
+          // fallback below
         }
-        if (email) {
-          recipients.push({
+      }
+
+      // 2. Fallback: Resolve from user_wallets by normalized phone key w:<last10>
+      if (!email && r.whatsapp) {
+        const digits = r.whatsapp.replace(/\D/g, "");
+        if (digits.length >= 10) {
+          const walletKey = `w:${digits.slice(-10)}`;
+          try {
+            const { data: wRows } = await svc
+              .from("user_wallets")
+              .select("email")
+              .eq("wallet_key", walletKey)
+              .limit(1);
+            const wEmail = (wRows as { email?: string | null }[] | null)?.[0]?.email;
+            if (wEmail && wEmail.includes("@")) {
+              email = wEmail.trim().toLowerCase();
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      if (email) {
+        if (!recipientsMap.has(email)) {
+          recipientsMap.set(email, {
             email,
             teamName: r.team_name,
             slotNumber: r.slot_number,
           });
         }
       }
+
+      // 3. Push guaranteed in-app notification row for every confirmed squad when Room ID is set
+      if (hasRealRoomId) {
+        const recipientKeys = buildRecipientKeys({
+          userId: r.user_id,
+          whatsapp: r.whatsapp,
+          email: email || null,
+        });
+        const primaryKey = recipientKeys[0] || null;
+        if (primaryKey) {
+          const dedupeKey = `idp:${eventId}:${r.id}:${versionHash}`;
+          const rowPayload = {
+            audience: "user",
+            recipient_key: primaryKey,
+            recipient_id: r.user_id || null,
+            category: "idp",
+            kind: "idp_live",
+            title: "🔑 Room ID & Password LIVE",
+            body: `Room credentials for ${eventData.title} are out${
+              r.slot_number ? ` · Slot #${r.slot_number}` : ""
+            }. Tap to copy the Room ID.`,
+            href: "/my-tournaments",
+            event_id: eventId,
+            registration_id: r.id,
+            priority: "high",
+            requires_action: false,
+            meta: {
+              room_id: effectiveRoomId,
+              slot: r.slot_number,
+              team: r.team_name,
+              version: versionHash,
+            },
+            dedupe_key: dedupeKey,
+          };
+
+          try {
+            const { error: upErr } = await svc
+              .from("notifications")
+              .upsert(rowPayload, { onConflict: "dedupe_key", ignoreDuplicates: true });
+            if (!upErr) {
+              inAppNotifiedCount++;
+            } else {
+              // Fallback if dedupe_key unique index isn't present in an older table
+              const { error: insErr } = await svc.from("notifications").insert(rowPayload);
+              if (!insErr) inAppNotifiedCount++;
+            }
+          } catch {
+            // non-fatal
+          }
+        }
+      }
     }
 
-    // Prepare broadcast results
-    let sentCount = 0;
-    const bccEmails = recipients.map((r) => r.email).filter(Boolean);
-
-    for (const r of recipients) {
-      const payload: IdpNotificationPayload = {
-        recipientEmail: r.email,
-        teamName: r.teamName,
-        lobbyTitle: eventTitle,
-        lobbyMode: eventMode,
-        assignedSlot: r.slotNumber,
-        whatsappGroupLink: groupLink,
-        matches: resolvedMatches,
+    // Also push an Admin confirmation notification so the Admin bell confirms the push immediately
+    if (hasRealRoomId) {
+      const adminDedupe = `idp_admin:${eventId}:${versionHash}`;
+      const adminNotif = {
+        audience: "admin",
+        recipient_key: null,
+        recipient_id: null,
+        category: "idp",
+        kind: "idp_pushed",
+        title: `🔑 IDP Pushed · ${eventData.title}`,
+        body:
+          confirmedSquads.length > 0
+            ? `Delivered in-app bell alerts to ${confirmedSquads.length} confirmed squad(s) (${recipientsMap.size} email(s) resolved).`
+            : `IDP saved for ${eventData.title}. No confirmed squads registered yet.`,
+        href: "/admin",
+        event_id: eventId,
+        registration_id: null,
+        priority: "normal",
+        requires_action: false,
+        meta: {
+          confirmedSquads: confirmedSquads.length,
+          resolvedEmails: recipientsMap.size,
+          version: versionHash,
+        },
+        dedupe_key: adminDedupe,
       };
-      const res = await sendIdpEmail(payload);
-      if (res.success) sentCount++;
+      try {
+        const { error: upErr } = await svc
+          .from("notifications")
+          .upsert(adminNotif, { onConflict: "dedupe_key", ignoreDuplicates: true });
+        if (upErr) {
+          await svc.from("notifications").insert(adminNotif);
+        }
+      } catch {
+        // ignore
+      }
     }
 
+    const recipients = Array.from(recipientsMap.values());
+    const bccEmails = recipients.map((r) => r.email);
     const bccList = bccEmails.join(",");
+
+    let emailSentCount = 0;
+    let emailProvider: "brevo" | "resend" | "smtp" | "client_gmail_intent" | "failed" =
+      emailConfig.configured ? emailConfig.activeProvider || "client_gmail_intent" : "client_gmail_intent";
+    let lastEmailError: string | undefined;
+
+    if (emailConfig.configured && recipients.length > 0) {
+      for (const r of recipients) {
+        const payload: IdpNotificationPayload = {
+          recipientEmail: r.email,
+          teamName: r.teamName,
+          lobbyTitle: eventData.title,
+          lobbyMode: eventData.mode || "Squad",
+          assignedSlot: r.slotNumber,
+          whatsappGroupLink: groupLink,
+          matches: resolvedMatches,
+        };
+        const res = await sendIdpEmail(payload);
+        emailProvider = res.provider;
+        if (res.provider !== "client_gmail_intent" && res.provider !== "failed") {
+          emailSentCount++;
+        } else if (res.error && !lastEmailError) {
+          lastEmailError = res.error;
+        }
+      }
+    }
+
+    // Build a clean 1-click Gmail Web BCC compose link (works immediately even with zero server SMTP keys)
     const samplePayload: IdpNotificationPayload = {
-      recipientEmail: bccList || `captains@${SITE_DOMAIN}`,
-      teamName: "All Registered Squads",
-      lobbyTitle: eventTitle,
-      lobbyMode: eventMode,
+      recipientEmail: `captains@${SITE_DOMAIN}`,
+      teamName: "All Confirmed Squads",
+      lobbyTitle: eventData.title,
+      lobbyMode: eventData.mode || "Squad",
       whatsappGroupLink: groupLink,
       matches: resolvedMatches,
     };
-    const sampleResult = await sendIdpEmail(samplePayload);
+    const sampleResult = await sendIdpEmail(samplePayload, { bccEmails });
+
+    let summaryMsg = "";
+    if (confirmedSquads.length === 0) {
+      summaryMsg = `${ORG_NAME}: IDP saved. No confirmed squads yet to notify.`;
+    } else if (emailSentCount > 0) {
+      summaryMsg = `Notified ${inAppNotifiedCount} squad(s) in-app & emailed ${emailSentCount}/${recipients.length} captain(s) via ${emailProvider.toUpperCase()}!`;
+    } else if (recipients.length > 0) {
+      summaryMsg = `Notified ${inAppNotifiedCount} confirmed squad(s) in-app! Tap "Open Gmail Draft (BCC)" to email ${recipients.length} captain(s) (or add BREVO_API_KEY in Vercel for auto-email).`;
+    } else {
+      summaryMsg = `Notified ${inAppNotifiedCount} confirmed squad(s) in-app (no Gmail addresses on confirmed squads).`;
+    }
 
     return NextResponse.json({
       success: true,
-      message: `IDP notification prepared for ${recipients.length} captain(s).`,
-      sentCount,
-      totalCaptains: recipients.length,
+      message: summaryMsg,
+      hasRealRoomId,
+      totalCaptains: confirmedSquads.length,
+      recipientEmailCount: recipients.length,
+      inAppNotifiedCount,
+      sentCount: emailSentCount,
+      emailProvider,
+      serverEmailConfigured: emailConfig.configured && emailSentCount > 0,
+      lastEmailError: lastEmailError || null,
       bccList,
       gmailWebUrl: sampleResult.gmailWebUrl,
       mailtoUrl: sampleResult.mailtoUrl,
     });
   } catch (err: unknown) {
     return NextResponse.json(
-      { success: false, message: (err as Error).message || "Failed to process IDP email dispatch." },
+      { success: false, message: (err as Error).message || "Failed to process IDP notification dispatch." },
       { status: 500 }
     );
   }

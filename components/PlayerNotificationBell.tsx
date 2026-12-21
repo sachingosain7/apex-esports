@@ -18,7 +18,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { playAlertTone } from "@/lib/lobbyComms";
 import {
@@ -117,9 +117,11 @@ function collectGuestIdentity(): { whatsapp: string | null; email: string | null
 
 export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean }) {
   const router = useRouter();
+  const pathname = usePathname() || "/";
+  const onAdminConsole = isAdmin && pathname.startsWith("/admin");
 
   const [open, setOpen] = useState(false);
-  const [scope, setScope] = useState<"user" | "admin">(isAdmin ? "admin" : "user");
+  const [scope, setScope] = useState<"user" | "admin">(onAdminConsole ? "admin" : "user");
   const [activeTab, setActiveTab] = useState("all");
   const [feed, setFeed] = useState<NotificationFeed | null>(null);
   const [loading, setLoading] = useState(true);
@@ -190,6 +192,8 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
+    const onManualRefresh = () => fetchFeed(true);
+    window.addEventListener("apex-notifications-refresh", onManualRefresh);
 
     const ch = supabase
       .channel(`notif-sync-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
@@ -203,6 +207,7 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
       window.clearInterval(interval);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("apex-notifications-refresh", onManualRefresh);
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
       supabase.removeChannel(ch);
     };
@@ -349,7 +354,11 @@ export function PlayerNotificationBell({ isAdmin = false }: { isAdmin?: boolean 
   }, [fetchFeed]);
 
   // ── Render ───────────────────────────────────────────────────────────────
-  const badgeCount = scopeUnread;
+  // For admins, surface combined (Host Tasks + Personal Player Alerts) on the bell badge
+  // so IDP drops and player updates are never hidden behind the other tab.
+  const badgeCount = isAdmin
+    ? (feed?.adminUnread || 0) + (feed?.userUnread || 0)
+    : scopeUnread;
 
   return (
     <div className="relative" ref={rootRef}>

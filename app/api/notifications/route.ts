@@ -68,7 +68,7 @@ async function resolveCaller(req: NextRequest): Promise<Caller> {
   buildRecipientKeys({ userId, whatsapp: metaWhatsapp, email }).forEach((k) => keys.add(k));
   buildRecipientKeys({ whatsapp: qWhatsapp, email: qEmail }).forEach((k) => keys.add(k));
 
-  // Pull the wallet row so bookings made under a phone key are still delivered.
+  // Pull the wallet row & any squad registrations so phone-keyed notifications also appear for signed-in users.
   if (userId && svc) {
     try {
       const { data: wallet } = await svc
@@ -80,6 +80,21 @@ async function resolveCaller(req: NextRequest): Promise<Caller> {
       if (w) {
         buildRecipientKeys({ whatsapp: w.whatsapp, email: w.email }).forEach((k) => keys.add(k));
       }
+    } catch {
+      // ignore
+    }
+
+    try {
+      const { data: myRegs } = await svc
+        .from("registrations")
+        .select("whatsapp")
+        .eq("user_id", userId)
+        .limit(20);
+      (myRegs as { whatsapp?: string | null }[] | null)?.forEach((reg) => {
+        if (reg.whatsapp) {
+          buildRecipientKeys({ whatsapp: reg.whatsapp }).forEach((k) => keys.add(k));
+        }
+      });
     } catch {
       // ignore
     }

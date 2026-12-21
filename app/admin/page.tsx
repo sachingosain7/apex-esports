@@ -353,6 +353,9 @@ function BroadcastModal({
   const [emailBroadcastResult, setEmailBroadcastResult] = useState<{
     sentCount?: number;
     totalCaptains?: number;
+    recipientEmailCount?: number;
+    inAppNotifiedCount?: number;
+    serverEmailConfigured?: boolean;
     gmailWebUrl?: string;
     message?: string;
   } | null>(null);
@@ -361,9 +364,14 @@ function BroadcastModal({
     setSendingIdpEmail(true);
     setEmailBroadcastResult(null);
     try {
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token || "";
       const res = await fetch("/api/email/send-idp", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           eventId: event.id,
           whatsappGroupLink: event.whatsapp_group_link,
@@ -372,7 +380,8 @@ function BroadcastModal({
       const data = await res.json();
       if (data.success) {
         setEmailBroadcastResult(data);
-        showToast(data.message || "IDP email notifications dispatched!", "success");
+        window.dispatchEvent(new Event("apex-notifications-refresh"));
+        showToast(data.message || "IDP notifications processed!", "success");
       } else {
         showToast(data.message || "Failed to dispatch emails.", "error");
       }
@@ -598,6 +607,17 @@ Prize money has been disbursed directly to winning captains. GG WP!`;
             </a>
           )}
         </div>
+        {emailBroadcastResult?.message && (
+          <div
+            className={`rounded-xl px-3.5 py-2.5 text-xs font-bold border ${
+              emailBroadcastResult.serverEmailConfigured
+                ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                : "bg-indigo-50 border-indigo-200 text-indigo-900"
+            }`}
+          >
+            {emailBroadcastResult.message}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -3814,9 +3834,22 @@ function LiveLobbiesTab({
   // Real-time registration statistics per event (NO dummy data)
   const [regStats, setRegStats] = useState<Record<string, { confirmed: number; pending: number; total: number }>>({});
 
-  // Active Modals
+  // Active Modals & IDP push feedback per lobby
   const [broadcastEvent, setBroadcastEvent] = useState<EventAdmin | null>(null);
   const [rosterEvent, setRosterEvent] = useState<EventAdmin | null>(null);
+  const [idpPushFeedback, setIdpPushFeedback] = useState<
+    Record<
+      string,
+      {
+        message: string;
+        gmailWebUrl?: string;
+        serverEmailConfigured: boolean;
+        recipientEmailCount: number;
+        inAppNotifiedCount: number;
+        sentCount: number;
+      }
+    >
+  >({});
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -4324,7 +4357,52 @@ function LiveLobbiesTab({
       try {
         localStorage.removeItem(`apex_admin_idp_draft_${id}`);
       } catch {}
-      showToast("Lobby details & credentials saved successfully!", "success");
+
+      const hasRealIdp =
+        Boolean(draft.room_id && draft.room_id.trim().length > 0 && !draft.room_id.toUpperCase().includes("PENDING"));
+
+      let toastMessage = "Lobby details & credentials saved successfully!";
+      if (hasRealIdp) {
+        try {
+          const { data: sess } = await supabase.auth.getSession();
+          const token = sess.session?.access_token || "";
+          const dispatchRes = await fetch("/api/email/send-idp", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              eventId: id,
+              whatsappGroupLink: draft.whatsapp_group_link || null,
+              roomIdOverride: draft.room_id || null,
+              roomPasswordOverride: draft.room_password || null,
+            }),
+          });
+          const dispatchJson = await dispatchRes.json().catch(() => null);
+          if (dispatchRes.ok && dispatchJson?.success) {
+            setIdpPushFeedback((prev) => ({
+              ...prev,
+              [id]: {
+                message: dispatchJson.message || "In-app notifications pushed.",
+                gmailWebUrl: dispatchJson.gmailWebUrl,
+                serverEmailConfigured: Boolean(dispatchJson.serverEmailConfigured),
+                recipientEmailCount: Number(dispatchJson.recipientEmailCount || 0),
+                inAppNotifiedCount: Number(dispatchJson.inAppNotifiedCount || 0),
+                sentCount: Number(dispatchJson.sentCount || 0),
+              },
+            }));
+            if (dispatchJson.message) {
+              toastMessage = dispatchJson.message;
+            }
+          }
+        } catch {
+          // Non-fatal: lobby details already saved
+        }
+      }
+
+      window.dispatchEvent(new Event("apex-notifications-refresh"));
+      showToast(toastMessage, "success");
       await loadEvents();
     } catch (err: unknown) {
       showToast((err as Error).message || "Save failed", "error");
@@ -5140,7 +5218,19 @@ function LiveLobbiesTab({
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {idpPushFeedback[event.id] && !idpPushFeedback[event.id].serverEmailConfigured && idpPushFeedback[event.id].recipientEmailCount > 0 && idpPushFeedback[event.id].gmailWebUrl && (
+                      <a
+                        href={idpPushFeedback[event.id].gmailWebUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3.5 py-2.5 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm flex items-center gap-1.5 transition-all"
+                        title="Server auto-email key is not configured in Vercel; tap to send via Gmail BCC draft immediately"
+                      >
+                        <span>✉️</span>
+                        <span>Open Gmail Draft ({idpPushFeedback[event.id].recipientEmailCount})</span>
+                      </a>
+                    )}
                     {!isPublished && (
                       <button
                         type="button"
@@ -5165,6 +5255,18 @@ function LiveLobbiesTab({
                     </button>
                   </div>
                 </div>
+                {idpPushFeedback[event.id] && (
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950">
+                    <span className="font-bold">
+                      🔔 {idpPushFeedback[event.id].message}
+                    </span>
+                    {!idpPushFeedback[event.id].serverEmailConfigured && idpPushFeedback[event.id].recipientEmailCount > 0 && (
+                      <span className="text-[11px] text-indigo-700 font-medium">
+                        Auto-email tip: Add free <code className="font-mono bg-white px-1 rounded">BREVO_API_KEY</code> in Vercel Env Vars for silent emails.
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
