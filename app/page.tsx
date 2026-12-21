@@ -856,17 +856,25 @@ function EventCard({
         </div>
       )}
 
-      {/* ── Action Button (Radiant Gold Select / Dark Navy Selected) ── */}
+      {/* ── Action Button (Radiant Gold Select / Dark Navy Selected / Results Link when Completed) ── */}
       {s.closed ? (
-        <span className="mt-auto rounded-xl bg-slate-100 border border-slate-200 px-4 py-3 min-h-[44px] flex items-center justify-center text-center text-xs font-bold uppercase tracking-wider text-slate-400 cursor-not-allowed">
-          {s.label === "🔴 LIVE NOW"
-            ? "🔴 Match In Progress · Closed"
-            : s.label === "COMPLETED"
-            ? "🏁 Match Completed"
-            : s.label === "CANCELLED"
-            ? "❌ Match Cancelled"
-            : "Registration closed"}
-        </span>
+        s.label === "COMPLETED" ? (
+          <Link
+            href={`/results/${e.id}`}
+            className="mt-auto rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 px-4 py-3 min-h-[44px] flex items-center justify-center text-center text-xs font-black uppercase tracking-wider text-amber-900 transition-colors gap-1.5 shadow-2xs"
+          >
+            <span>📊</span>
+            <span>View Points Table &amp; Results →</span>
+          </Link>
+        ) : (
+          <span className="mt-auto rounded-xl bg-slate-100 border border-slate-200 px-4 py-3 min-h-[44px] flex items-center justify-center text-center text-xs font-bold uppercase tracking-wider text-slate-400 cursor-not-allowed">
+            {s.label === "🔴 LIVE NOW"
+              ? "🔴 Match In Progress · Closed"
+              : s.label === "CANCELLED"
+              ? "❌ Match Cancelled"
+              : "Registration closed"}
+          </span>
+        )
       ) : (
         <button
           onClick={onToggle}
@@ -1051,9 +1059,11 @@ export default function Home() {
     setErr(null);
     const published = allRows.filter((e) => {
       if (e.is_published === false || e.archived_at) return false;
+      // Follow strict 3:00 AM IST next-day removal rule: completed scrims remain visible
+      // with their Points Table & Results link until 3:00 AM IST the following day.
       if (isCompletedLobbyRemovedAfter3Am(e, nowMs)) return false;
 
-      return e.status === "open" || e.status === "live";
+      return e.status === "open" || e.status === "live" || e.status === "completed";
     });
 
     let posterFallbackMap: Record<string, string> = {};
@@ -1228,6 +1238,9 @@ export default function Home() {
   });
 
   const sorted = [...filtered].sort((a, b) => {
+    const aDone = a.status === "completed" ? 1 : 0;
+    const bDone = b.status === "completed" ? 1 : 0;
+    if (aDone !== bDone) return aDone - bDone;
     if (sort === "prize_desc") return b.prize_pool_paise - a.prize_pool_paise;
     if (sort === "fee_asc") return a.entry_fee_paise - b.entry_fee_paise;
     return new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime();

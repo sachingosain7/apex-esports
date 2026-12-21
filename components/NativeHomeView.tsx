@@ -375,15 +375,23 @@ function NativeLobbyCard({
 
       {/* Primary Action CTA */}
       {st.closed ? (
-        <div className="w-full min-h-[44px] rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-center text-xs font-black uppercase tracking-wider text-slate-500">
-          {st.label === "🔴 LIVE"
-            ? "🔴 Match In Progress · Closed"
-            : st.label === "COMPLETED"
-            ? "🏁 Match Completed"
-            : st.label === "CANCELLED"
-            ? "❌ Cancelled"
-            : "Sold Out"}
-        </div>
+        st.label === "COMPLETED" ? (
+          <Link
+            href={`/results/${e.id}`}
+            className="w-full min-h-[44px] rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 flex items-center justify-center text-xs font-black uppercase tracking-wider text-amber-300 gap-1.5"
+          >
+            <span>📊</span>
+            <span>View Points Table &amp; Results →</span>
+          </Link>
+        ) : (
+          <div className="w-full min-h-[44px] rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-center text-xs font-black uppercase tracking-wider text-slate-500">
+            {st.label === "🔴 LIVE"
+              ? "🔴 Match In Progress · Closed"
+              : st.label === "CANCELLED"
+              ? "❌ Cancelled"
+              : "Sold Out"}
+          </div>
+        )
       ) : (
         <button
           type="button"
