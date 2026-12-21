@@ -22,10 +22,12 @@ import { AdminPayoutsPanel } from "@/components/AdminPayoutsPanel";
 import { AdminAnalyticsTab } from "@/components/AdminAnalyticsTab";
 import { VoiceCallRequest, playAlertTone } from "@/lib/lobbyComms";
 import {
+  getLatest3AmIstCutoffMs,
   getNext3AmIstMs,
   isCompletedLobbyRemovedAfter3Am,
   syncAndRemoveCompletedLobbiesAfter3Am,
 } from "@/lib/lobbyLifecycle";
+import { getTodayIstDateKey } from "@/lib/dateFilter";
 import {
   fetchPosterFallbackMap,
   loadCategoryDefaultPosters,
@@ -1925,7 +1927,7 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
   const [count, setCount] = useState(5);
   const [manualTitles, setManualTitles] = useState("UPR 1-3PM | L1\nUPR 3-5PM | L2\nUPR 5-7PM | L3\nUPR 7-9PM | L4\nUPR 9-11PM | L5");
   const [useManual, setUseManual] = useState(true);
-  const [startDate, setStartDate] = useState("2026-11-11");
+  const [startDate, setStartDate] = useState(() => getTodayIstDateKey());
   const [firstTime, setFirstTime] = useState("13:00");
   const [intervalVal, setIntervalVal] = useState(120);
   const [customInterval, setCustomInterval] = useState(30);
@@ -2031,7 +2033,7 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
 
   useEffect(() => {
     try {
-      setStartDate(new Date().toISOString().split("T")[0]);
+      setStartDate(getTodayIstDateKey());
       setCloneDate(yesterday());
     } catch {
       // ignore
@@ -2333,13 +2335,18 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
         fourth: parseInt(prizeFourth) || 0,
       };
 
+      // Strict IST parsing (+05:30) and past-cutoff validation so lobbies are never silently archived on creation.
+      const cutoffMs = getLatest3AmIstCutoffMs();
       const rowsToInsert = previewLobbies.map((l) => {
-        const dt = new Date(`${startDate}T${l.startTime}:00`);
+        const dt = new Date(`${startDate}T${l.startTime}:00+05:30`);
         const m1 = l.startTime;
         const m2 = addMinutes(m1, 40);
         const m3 = addMinutes(m1, 80);
-        const startStr = `${formatTime12(m1)} | ${formatTime12(m2)} | ${formatTime12(m3)}`;
-        const idpStr = `${formatTime12(subtractMinutes(m1, 6))} | ${formatTime12(subtractMinutes(m2, 6))} | ${formatTime12(subtractMinutes(m3, 6))}`;
+        const autoStartStr = `${formatTime12(m1)} | ${formatTime12(m2)} | ${formatTime12(m3)}`;
+        const autoIdpStr = `${formatTime12(subtractMinutes(m1, 6))} | ${formatTime12(subtractMinutes(m2, 6))} | ${formatTime12(subtractMinutes(m3, 6))}`;
+        const useCustomSchedule = previewLobbies.length === 1;
+        const startStr = useCustomSchedule && startTimes.trim() ? startTimes.trim() : autoStartStr;
+        const idpStr = useCustomSchedule && idpTimes.trim() ? idpTimes.trim() : autoIdpStr;
 
         return {
           kind,
@@ -2347,6 +2354,7 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
           mode,
           maps: selectedMaps,
           starts_at: dt.toISOString(),
+          startsAtMs: dt.getTime(),
           idp_times: idpStr,
           start_times: startStr,
           entry_fee_paise: rupeesToPaise(entryFee),
@@ -2361,10 +2369,35 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
         };
       });
 
+      const invalidDt = rowsToInsert.find((r) => Number.isNaN(r.startsAtMs));
+      if (invalidDt) {
+        showToast("Invalid Start Date or Match Time. Please check and try again.", "error");
+        setCreating(false);
+        return;
+      }
+
+      if (kind === "scrim") {
+        const beforeCutoff = rowsToInsert.find((r) => r.startsAtMs < cutoffMs);
+        if (beforeCutoff) {
+          showToast(
+            `Blocked: "${beforeCutoff.title}" is set to a past time (${formatTime12(firstTime)} on ${startDate} IST, before today's 3:00 AM cutoff). Did you mean PM instead of AM?`,
+            "error"
+          );
+          setCreating(false);
+          return;
+        }
+      }
+
+      const dbRows = rowsToInsert.map((r) => {
+        const copy = { ...r } as Record<string, unknown>;
+        delete copy.startsAtMs;
+        return copy;
+      });
+
       // 1. Primary: Direct table insert (avoids any Postgres function overloading ambiguity)
       const { data: inserted, error: insertErr } = await supabase
         .from("events")
-        .insert(rowsToInsert)
+        .insert(dbRows)
         .select("id");
 
       if (!insertErr && inserted && inserted.length > 0) {
@@ -2382,7 +2415,7 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
 
       // 2. Fallback: RPC if direct insert fails
       const starts = previewLobbies.map((l) => {
-        const dt = new Date(`${startDate}T${l.startTime}:00`);
+        const dt = new Date(`${startDate}T${l.startTime}:00+05:30`);
         return dt.toISOString();
       });
 
@@ -3047,6 +3080,11 @@ function BulkGeneratorTab({ showToast }: { showToast: (m: string, t: "success" |
                   onChange={(e) => setFirstTime(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none transition-colors [color-scheme:light]"
                 />
+                {Number(firstTime.split(":")[0]) < 6 && (
+                  <p className="mt-1 text-[10px] font-bold text-amber-700">
+                    ⚠️ {formatTime12(firstTime)} is AM (late night) — use {`${String((Number(firstTime.split(":")[0]) + 12) % 24).padStart(2, "0")}:${firstTime.split(":")[1] || "00"}`} for PM.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-2 uppercase tracking-wider">Interval</label>

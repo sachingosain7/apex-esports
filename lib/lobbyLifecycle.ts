@@ -70,6 +70,11 @@ export function isCompletedLobbyRemovedAfter3Am(
   if (Number.isNaN(targetMs)) return false;
 
   const cutoffMs = getLatest3AmIstCutoffMs(nowMs);
+  // Safety guard: NEVER auto-archive a lobby created during the CURRENT 3AM-3AM IST ops day.
+  // Prevents newly created lobbies (even with an accidental AM/early time) from disappearing immediately.
+  if (!Number.isNaN(fallbackCreatedMs) && fallbackCreatedMs >= cutoffMs) {
+    return false;
+  }
   return targetMs < cutoffMs;
 }
 
