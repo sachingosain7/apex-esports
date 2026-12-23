@@ -26,6 +26,13 @@ export const ANDROID_APP_PAGE = `${SITE_URL}/download-app`;
 export const ANDROID_APK_BUILD_URL =
   "https://github.com/sachingosain7/apex-esports/releases/latest/download/Uprising-Esports.apk";
 
+/** Official Social & Community Channels */
+export const SOCIAL_INSTAGRAM_URL = "https://www.instagram.com/uprisingesports.vercel.apps/";
+export const SOCIAL_YOUTUBE_URL = "https://www.youtube.com/@uprisingesports1";
+export const SOCIAL_FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61597581194626";
+export const SOCIAL_DISCORD_URL = "https://discord.gg/T8DwYxYM6";
+export const SOCIAL_LINKTREE_URL = "https://linktr.ee/uprisingesports";
+
 /** Official support email (must match the email registered with the payment gateway) */
 export const SUPPORT_EMAIL = "uprisingesports1@gmail.com";
 

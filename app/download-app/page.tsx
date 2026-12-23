@@ -6,6 +6,11 @@ import {
   ANDROID_APK_BUILD_URL,
   ORG_NAME,
   SITE_URL,
+  SOCIAL_DISCORD_URL,
+  SOCIAL_FACEBOOK_URL,
+  SOCIAL_INSTAGRAM_URL,
+  SOCIAL_LINKTREE_URL,
+  SOCIAL_YOUTUBE_URL,
 } from "@/lib/config";
 import { PublicSubHeader } from "@/components/PublicSubHeader";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -41,6 +46,41 @@ export default function DownloadAppPage() {
       badge: "Chat · Private Host DM · Voice",
       url: `${SITE_URL}/comms`,
       desc: "Direct link for verified slot buyers to join #general-chat, Private Host DM, and live Voice Lounge.",
+    },
+    {
+      key: "linktree",
+      label: "Official Social Hub (Linktree)",
+      badge: "IG · YouTube · FB · Discord",
+      url: SOCIAL_LINKTREE_URL,
+      desc: "All Uprising Esports social accounts in one place: Instagram, YouTube #1, Facebook, and Community Discord.",
+    },
+    {
+      key: "instagram",
+      label: "Instagram (@uprisingesports.vercel.apps)",
+      badge: "Daily Reels · Comment SCRIM",
+      url: SOCIAL_INSTAGRAM_URL,
+      desc: "Daily scrim reels, highlights, and instant DM slot booking support.",
+    },
+    {
+      key: "youtube",
+      label: "YouTube (Uprising Esports #1)",
+      badge: "Shorts · Zone Guides",
+      url: SOCIAL_YOUTUBE_URL,
+      desc: "Subscribe for BGMI scrim Shorts, zone breakdowns, and tournament highlights.",
+    },
+    {
+      key: "facebook",
+      label: "Facebook (Uprising Esports)",
+      badge: "Posters · Community",
+      url: SOCIAL_FACEBOOK_URL,
+      desc: "Official tournament posters and daily scrim lobby announcements.",
+    },
+    {
+      key: "discord-community",
+      label: "Community Discord Server",
+      badge: "Announcements · Squads",
+      url: SOCIAL_DISCORD_URL,
+      desc: "Official Uprising Esports community server invite for squads and alerts.",
     },
   ];
 

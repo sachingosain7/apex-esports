@@ -1,7 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { ORG_NAME, SUPPORT_EMAIL, SUPPORT_WHATSAPP, LEGAL_BUSINESS_NAME, PROPRIETOR_NAME, BUSINESS_ENTITY_TYPE, BUSINESS_ADDRESS, SUPPORT_PHONE, GSTIN } from "@/lib/config";
+import {
+  ORG_NAME,
+  SUPPORT_EMAIL,
+  SUPPORT_WHATSAPP,
+  LEGAL_BUSINESS_NAME,
+  PROPRIETOR_NAME,
+  BUSINESS_ENTITY_TYPE,
+  BUSINESS_ADDRESS,
+  SUPPORT_PHONE,
+  GSTIN,
+  SOCIAL_INSTAGRAM_URL,
+  SOCIAL_YOUTUBE_URL,
+  SOCIAL_FACEBOOK_URL,
+  SOCIAL_DISCORD_URL,
+  SOCIAL_LINKTREE_URL,
+} from "@/lib/config";
 
 export function SiteFooter({
   showPreFooter = true,
@@ -73,6 +88,58 @@ export function SiteFooter({
                 <span>🛡️</span>
                 <span>Verified Teams</span>
               </span>
+            </div>
+            <div className="pt-2 space-y-1.5">
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                Official Channels
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <a
+                  href={SOCIAL_INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-pink-500/35 bg-pink-500/10 hover:bg-pink-500/20 px-2.5 py-1 text-[11px] font-bold text-pink-300 transition-colors"
+                >
+                  <span>📸</span>
+                  <span>Instagram</span>
+                </a>
+                <a
+                  href={SOCIAL_YOUTUBE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-500/35 bg-red-500/10 hover:bg-red-500/20 px-2.5 py-1 text-[11px] font-bold text-red-300 transition-colors"
+                >
+                  <span>📺</span>
+                  <span>YouTube</span>
+                </a>
+                <a
+                  href={SOCIAL_FACEBOOK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-500/35 bg-blue-500/10 hover:bg-blue-500/20 px-2.5 py-1 text-[11px] font-bold text-blue-300 transition-colors"
+                >
+                  <span>📘</span>
+                  <span>Facebook</span>
+                </a>
+                <a
+                  href={SOCIAL_DISCORD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/35 bg-indigo-500/10 hover:bg-indigo-500/20 px-2.5 py-1 text-[11px] font-bold text-indigo-300 transition-colors"
+                >
+                  <span>🎮</span>
+                  <span>Discord</span>
+                </a>
+                <a
+                  href={SOCIAL_LINKTREE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-300 transition-colors"
+                >
+                  <span>🔗</span>
+                  <span>Linktree</span>
+                </a>
+              </div>
             </div>
           </div>
 
